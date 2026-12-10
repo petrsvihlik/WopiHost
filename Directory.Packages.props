@@ -25,7 +25,7 @@
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.1" />
     <!-- WopiHost.RedisLockProvider client. Aspire.Hosting.Redis (below) is what wires the
          Redis container into the AppHost. -->
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
