@@ -52,6 +52,10 @@ Hard prohibitions in automated mode: no editing code, no pushing branches, no op
 no touching secrets/tokens, no network writes. "Proactive" fix-PRs are a separate, explicitly
 opted-in mode (below) — never the default.
 
+One opted-in exception: the master lane of `docs-drift.yml` may commit wiki fixes when the
+`WIKI_PUSH_TOKEN` secret is set. The agent only commits to a local wiki clone; a separate workflow
+step holds the token and pushes, so the agent never sees it. In-repo docs still go through an issue.
+
 ### Idempotency
 
 Before filing: `gh issue list --label audit --state open`. If a matching issue exists, **comment the
