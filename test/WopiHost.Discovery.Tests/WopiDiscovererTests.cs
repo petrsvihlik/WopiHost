@@ -228,6 +228,36 @@ public class WopiDiscovererTests
         Assert.Equal(expectedValue is not null ? new Uri(expectedValue) : null, result);
     }
 
+    [Fact]
+    public async Task GetApplicationFavIconAsync_RelativeFavIconUrl_ReturnsNull()
+    {
+        var path = Path.Join(Path.GetTempPath(), $"discovery-{Guid.NewGuid():N}.xml");
+        await File.WriteAllTextAsync(path, """
+            <wopi-discovery>
+              <net-zone name="internal-http">
+                <app name="Word" favIconUrl="resources/FavIcon_Word.ico">
+                  <action name="view" ext="docx" urlsrc="http://owaserver/wv/view.aspx?" />
+                </app>
+              </net-zone>
+            </wopi-discovery>
+            """, TestContext.Current.CancellationToken);
+        try
+        {
+            var discoverer = new WopiDiscoverer(
+                new FileSystemDiscoveryFileProvider(path, NullLogger<FileSystemDiscoveryFileProvider>.Instance),
+                Options.Create(new DiscoveryOptions { NetZone = NetZoneEnum.InternalHttp }),
+                NullLogger<WopiDiscoverer>.Instance);
+
+            var result = await discoverer.GetApplicationFavIconAsync("docx");
+
+            Assert.Null(result);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Theory]
     [InlineData(NetZoneEnum.InternalHttp, "xlsx", WopiActionEnum.Edit, "update", XmlOwa2013)]
     [InlineData(NetZoneEnum.InternalHttp, "docx", WopiActionEnum.Edit, "locks", XmlOwa2013)]

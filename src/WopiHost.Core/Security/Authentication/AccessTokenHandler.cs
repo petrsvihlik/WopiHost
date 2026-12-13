@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
@@ -41,17 +42,26 @@ public partial class AccessTokenHandler(
         }
 
         var validation = await accessTokenService.ValidateAsync(token, Context.RequestAborted).ConfigureAwait(false);
-        if (!validation.IsValid || validation.Principal is null)
+        return validation switch
         {
-            LogTokenValidationFailed(Logger, validation.FailureReason);
-            return AuthenticateResult.Fail(validation.FailureReason ?? "Invalid access token.");
-        }
+            WopiAccessTokenValidationResult.Valid(var principal) => Authenticated(principal, token),
+            WopiAccessTokenValidationResult.Invalid(var reason) => Rejected(reason),
+        };
+    }
 
-        var ticket = new AuthenticationTicket(validation.Principal, new AuthenticationProperties(), Scheme.Name);
+    private AuthenticateResult Authenticated(ClaimsPrincipal principal, string token)
+    {
+        var ticket = new AuthenticationTicket(principal, new AuthenticationProperties(), Scheme.Name);
         if (Options.SaveToken)
         {
             ticket.Properties.StoreTokens([new AuthenticationToken { Name = AccessTokenDefaults.AccessTokenQueryName, Value = token }]);
         }
         return AuthenticateResult.Success(ticket);
+    }
+
+    private AuthenticateResult Rejected(string reason)
+    {
+        LogTokenValidationFailed(Logger, reason);
+        return AuthenticateResult.Fail(reason);
     }
 }

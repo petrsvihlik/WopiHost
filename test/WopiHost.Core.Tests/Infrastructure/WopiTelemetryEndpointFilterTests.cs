@@ -43,6 +43,19 @@ public class WopiTelemetryEndpointFilterTests
     }
 
     [Fact]
+    public async Task Classifies_Outcome_From_Returned_Result_Status_Code()
+    {
+        const string opName = "Op_ResultStatus";
+        using var captured = CaptureActivity(opName);
+        var filter = new WopiTelemetryEndpointFilter(NullLogger<WopiTelemetryEndpointFilter>.Instance);
+        var ctx = CreateContext(opName);
+
+        await filter.InvokeAsync(ctx, _ => ValueTask.FromResult<object?>(TypedResults.NotFound()));
+
+        Assert.Equal(WopiTelemetry.Outcomes.NotFound, captured.Activity?.GetTagItem(WopiTelemetry.Tags.Outcome));
+    }
+
+    [Fact]
     public async Task IWopiOutcomeResult_Overrides_Status_Code_Classification()
     {
         const string opName = "Op_OutcomeOverride";

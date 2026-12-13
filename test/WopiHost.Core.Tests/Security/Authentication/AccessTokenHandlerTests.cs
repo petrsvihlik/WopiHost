@@ -145,23 +145,4 @@ public class AccessTokenHandlerTests
         var saved = result.Properties?.GetTokenValue(AccessTokenDefaults.AccessTokenQueryName);
         Assert.Null(saved);
     }
-
-    [Fact]
-    public async Task Falls_Back_To_Generic_Failure_Message_When_Validator_Returns_Null_Reason()
-    {
-        const string token = "bad-token";
-        // Construct a Failure result manually with FailureReason=null to exercise the
-        // null-coalescing path in AccessTokenHandler.
-        _accessTokenServiceMock
-            .Setup(x => x.ValidateAsync(token, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new WopiAccessTokenValidationResult(false, null, null));
-
-        var context = BuildContext("/wopi/files/abc", token);
-        await _handler.InitializeAsync(_scheme, context);
-
-        var result = await _handler.AuthenticateAsync();
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("Invalid access token.", result.Failure?.Message);
-    }
 }
