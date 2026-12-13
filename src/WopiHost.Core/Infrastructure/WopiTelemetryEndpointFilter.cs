@@ -108,7 +108,9 @@ internal sealed partial class WopiTelemetryEndpointFilter(ILogger<WopiTelemetryE
         {
             return wopiOutcome.Outcome;
         }
-        return MapStatusCode(responseStatusCode);
+        // A returned IResult has not executed yet, so the response still holds the default 200;
+        // the status the result will write is the one that counts.
+        return MapStatusCode(result is IStatusCodeHttpResult { StatusCode: { } code } ? code : responseStatusCode);
     }
 
     private static string MapStatusCode(int statusCode) => statusCode switch
