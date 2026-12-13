@@ -180,7 +180,7 @@ public static class ServiceCollectionExtensions
 
         var inner = services.LastOrDefault(d => d.ServiceType == typeof(IWopiWritableStorageProvider))
             ?? throw new InvalidOperationException(
-                "AddWopiLockAwareWritableStorage requires an IWopiWritableStorageProvider to be registered first (typically via AddStorageProvider).");
+                "AddWopiLockAwareWritableStorage requires an IWopiWritableStorageProvider to be registered first (for example via AddFileSystemStorageProvider).");
 
         services.Remove(inner);
         services.Add(new ServiceDescriptor(

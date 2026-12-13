@@ -37,8 +37,7 @@ public class JwtAccessTokenServiceTests
 
         var validation = await svc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
 
-        Assert.True(validation.IsValid);
-        var p = validation.Principal!;
+        var p = Assert.IsType<WopiAccessTokenValidationResult.Valid>(validation).Principal;
         Assert.Equal("alice", p.FindFirstValue(ClaimTypes.NameIdentifier));
         Assert.Equal("Alice Example", p.FindFirstValue(ClaimTypes.Name));
         Assert.Equal("alice@example.com", p.FindFirstValue(ClaimTypes.Email));
@@ -62,8 +61,7 @@ public class JwtAccessTokenServiceTests
 
         var result = await bobSvc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
 
-        Assert.False(result.IsValid);
-        Assert.Null(result.Principal);
+        Assert.IsType<WopiAccessTokenValidationResult.Invalid>(result);
     }
 
     [Fact]
@@ -89,7 +87,7 @@ public class JwtAccessTokenServiceTests
 
         var result = await BuildService(options).ValidateAsync(token.Token, TestContext.Current.CancellationToken);
 
-        Assert.False(result.IsValid);
+        Assert.IsType<WopiAccessTokenValidationResult.Invalid>(result);
     }
 
     [Fact]
@@ -112,7 +110,7 @@ public class JwtAccessTokenServiceTests
 
         var result = await newSvc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
 
-        Assert.True(result.IsValid);
+        Assert.IsType<WopiAccessTokenValidationResult.Valid>(result);
     }
 
     [Fact]
@@ -135,7 +133,7 @@ public class JwtAccessTokenServiceTests
         }, TestContext.Current.CancellationToken);
 
         var ok = await svc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
-        Assert.True(ok.IsValid);
+        Assert.IsType<WopiAccessTokenValidationResult.Valid>(ok);
 
         // A service with a different audience must reject the same token.
         var stricterSvc = BuildService(new WopiSecurityOptions
@@ -145,7 +143,7 @@ public class JwtAccessTokenServiceTests
             Audience = "different-audience",
         });
         var rejected = await stricterSvc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
-        Assert.False(rejected.IsValid);
+        Assert.IsType<WopiAccessTokenValidationResult.Invalid>(rejected);
     }
 
     [Fact]
@@ -168,14 +166,13 @@ public class JwtAccessTokenServiceTests
 
         var validation = await svc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
 
-        Assert.True(validation.IsValid);
-        var principal = validation.Principal!;
+        var principal = Assert.IsType<WopiAccessTokenValidationResult.Valid>(validation).Principal;
         Assert.Equal(fperms.ToString(), principal.FindFirstValue(WopiClaimTypes.FilePermissions));
         Assert.Equal(cperms.ToString(), principal.FindFirstValue(WopiClaimTypes.ContainerPermissions));
     }
 
     [Fact]
-    public async Task Token_Omits_Permission_Claims_When_None()
+    public async Task FileToken_WithNoPermissions_CarriesExplicitNoneFileClaim()
     {
         var svc = BuildService();
 
@@ -188,8 +185,9 @@ public class JwtAccessTokenServiceTests
         }, TestContext.Current.CancellationToken);
         var validation = await svc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
 
-        Assert.Null(validation.Principal!.FindFirst(WopiClaimTypes.FilePermissions));
-        Assert.Null(validation.Principal!.FindFirst(WopiClaimTypes.ContainerPermissions));
+        var principal = Assert.IsType<WopiAccessTokenValidationResult.Valid>(validation).Principal;
+        Assert.Equal(nameof(WopiFilePermissions.None), principal.FindFirst(WopiClaimTypes.FilePermissions)?.Value);
+        Assert.Null(principal.FindFirst(WopiClaimTypes.ContainerPermissions));
     }
 
     [Fact]
@@ -210,7 +208,7 @@ public class JwtAccessTokenServiceTests
         }, TestContext.Current.CancellationToken);
 
         var validation = await svc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
-        var principal = validation.Principal!;
+        var principal = Assert.IsType<WopiAccessTokenValidationResult.Valid>(validation).Principal;
 
         Assert.Equal("tenant-42", principal.FindFirstValue("tenant_id"));
         Assert.Equal("abc", principal.FindFirstValue("session_id"));
@@ -223,8 +221,7 @@ public class JwtAccessTokenServiceTests
 
         var result = await svc.ValidateAsync("", TestContext.Current.CancellationToken);
 
-        Assert.False(result.IsValid);
-        Assert.Equal("Token is empty.", result.FailureReason);
+        Assert.Equal("Token is empty.", Assert.IsType<WopiAccessTokenValidationResult.Invalid>(result).FailureReason);
     }
 
     [Fact]
@@ -248,7 +245,7 @@ public class JwtAccessTokenServiceTests
         }, TestContext.Current.CancellationToken);
         var result = await svc.ValidateAsync(token.Token, TestContext.Current.CancellationToken);
 
-        Assert.True(result.IsValid);
+        Assert.IsType<WopiAccessTokenValidationResult.Valid>(result);
     }
 
     [Fact]
@@ -270,7 +267,7 @@ public class JwtAccessTokenServiceTests
                 ResourceId = "r",
                 ResourceType = WopiResourceType.File,
             }, TestContext.Current.CancellationToken);
-            Assert.True((await svc.ValidateAsync(token.Token, TestContext.Current.CancellationToken)).IsValid);
+            Assert.IsType<WopiAccessTokenValidationResult.Valid>(await svc.ValidateAsync(token.Token, TestContext.Current.CancellationToken));
         }
     }
 
@@ -294,7 +291,7 @@ public class JwtAccessTokenServiceTests
             ResourceType = WopiResourceType.File,
         }, TestContext.Current.CancellationToken);
         var v1 = await svc.ValidateAsync(t1.Token, TestContext.Current.CancellationToken);
-        Assert.True(v1.IsValid);
+        Assert.IsType<WopiAccessTokenValidationResult.Valid>(v1);
 
         // A second token from the same instance should also validate (same ephemeral key).
         var t2 = await svc.IssueAsync(new WopiAccessTokenRequest
@@ -303,7 +300,7 @@ public class JwtAccessTokenServiceTests
             ResourceId = "r2",
             ResourceType = WopiResourceType.File,
         }, TestContext.Current.CancellationToken);
-        Assert.True((await svc.ValidateAsync(t2.Token, TestContext.Current.CancellationToken)).IsValid);
+        Assert.IsType<WopiAccessTokenValidationResult.Valid>(await svc.ValidateAsync(t2.Token, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -342,7 +339,7 @@ public class JwtAccessTokenServiceTests
         foreach (var token in tokens)
         {
             var v = await svc.ValidateAsync(token, TestContext.Current.CancellationToken);
-            Assert.True(v.IsValid, $"Token failed validation — ephemeral key may have raced on concurrent first request.");
+            Assert.IsType<WopiAccessTokenValidationResult.Valid>(v);
         }
     }
 

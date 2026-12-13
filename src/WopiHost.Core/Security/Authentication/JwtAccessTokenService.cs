@@ -74,11 +74,14 @@ public partial class JwtAccessTokenService(
         // A token can carry both file and container permission claims independently.
         // Office (and the WOPI validator) reuse a single token to navigate file → ancestor
         // container → child operations, so callers can pre-authorize both surfaces in one shot.
-        if (request.FilePermissions != WopiFilePermissions.None)
+        // The claim for the token's own resource type is always emitted, even as "None": an
+        // absent claim makes DefaultWopiPermissionProvider fall back to the host defaults,
+        // which would advertise rights the token was minted without.
+        if (request.FilePermissions != WopiFilePermissions.None || request.ResourceType == WopiResourceType.File)
         {
             claims.Add(new Claim(WopiClaimTypes.FilePermissions, request.FilePermissions.ToString()));
         }
-        if (request.ContainerPermissions != WopiContainerPermissions.None)
+        if (request.ContainerPermissions != WopiContainerPermissions.None || request.ResourceType == WopiResourceType.Container)
         {
             claims.Add(new Claim(WopiClaimTypes.ContainerPermissions, request.ContainerPermissions.ToString()));
         }

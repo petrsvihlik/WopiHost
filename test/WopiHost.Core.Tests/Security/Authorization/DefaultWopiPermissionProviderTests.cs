@@ -34,6 +34,19 @@ public class DefaultWopiPermissionProviderTests
     }
 
     [Fact]
+    public async Task File_Permissions_None_Claim_Does_Not_Fall_Back_To_Defaults()
+    {
+        var provider = Build();
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(WopiClaimTypes.FilePermissions, WopiFilePermissions.None.ToString())],
+            "test"));
+
+        var perms = await provider.GetFilePermissionsAsync(user, new Mock<IWopiFile>().Object, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WopiFilePermissions.None, perms);
+    }
+
+    [Fact]
     public async Task File_Permissions_Fall_Back_To_Configured_Defaults_When_No_Claim()
     {
         var options = new WopiHostOptions

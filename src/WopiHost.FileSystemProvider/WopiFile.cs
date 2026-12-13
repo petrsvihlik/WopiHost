@@ -16,7 +16,7 @@ public class WopiFile(string filePath, string fileIdentifier) : IWopiWritableFil
 
     // FileVersionInfo.GetVersionInfo throws FileNotFoundException for a missing path, yet a
     // WopiFile may legitimately represent one — it exposes Exists, and an id→path map entry can
-    // outlive a rename or delete (the map is rebuilt only at startup). Read it lazily and guard on
+    // outlive a rename or delete until the id-map synchronizer catches up. Read it lazily and guard on
     // existence so constructing the file never faults deep inside CheckFileInfo; a stale id then
     // surfaces as Exists=false instead of a 500.
     private readonly Lazy<FileVersionInfo?> _fileVersionInfo =
