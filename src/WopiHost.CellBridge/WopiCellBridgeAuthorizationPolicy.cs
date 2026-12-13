@@ -17,7 +17,7 @@ internal sealed class WopiCellBridgeAuthorizationPolicy : ICellBridgeAuthorizati
 
     public DocumentAuthorizationBinding? BindNewDocument(Guid resourceId) => s_binding;
 
-    public ICellBridgeAuthorizationSnapshot? Resolve(DocumentState state) => new Snapshot(state.ResourceId);
+    public ICellBridgeAuthorizationSnapshot? Resolve(DocumentAuthorizationView state) => new Snapshot(state.ResourceId);
 
     private sealed record Snapshot(Guid ResourceId) : ICellBridgeAuthorizationSnapshot
     {

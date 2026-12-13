@@ -60,7 +60,8 @@ public sealed partial class CellBridgeProcessor : ICobaltProcessor, IDisposable
         _logger = loggerFactory.CreateLogger<CellBridgeProcessor>();
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _httpContextAccessor = httpContextAccessor;
-        _storage = new StorageProvider(new InMemoryStateStore(), new InMemoryContentStore());
+        var content = new InMemoryContentStore();
+        _storage = new StorageProvider(new InMemoryDocumentRepository(content), content);
         _documents = new CellBridgeDocumentService(_storage, authorizationPolicy: new WopiCellBridgeAuthorizationPolicy());
         _requests = new CellBridgeRequestProcessor(_documents, loggerFactory.CreateLogger<CellBridgeRequestProcessor>());
     }
@@ -181,7 +182,7 @@ public sealed partial class CellBridgeProcessor : ICobaltProcessor, IDisposable
                 return;
             }
 
-            var source = await _storage.Content.OpenReadAsync(save.Content, cancellationToken).ConfigureAwait(false);
+            var source = await _storage.Packages.OpenReadAsync(save.Package, cancellationToken).ConfigureAwait(false);
             await using (source.ConfigureAwait(false))
             {
                 var target = await file.OpenWriteAsync(cancellationToken).ConfigureAwait(false);
@@ -202,7 +203,7 @@ public sealed partial class CellBridgeProcessor : ICobaltProcessor, IDisposable
 
     private async Task EnsureImportedAsync(IWopiWritableFile file, Guid resourceId, SubjectIdentity owner, CancellationToken cancellationToken)
     {
-        if (await _storage.State.FindByResourceIdAsync(resourceId, cancellationToken).ConfigureAwait(false) is not null)
+        if (await _storage.Documents.FindAsync(new DocumentIdentity.Resource(resourceId), cancellationToken).ConfigureAwait(false) is not null)
         {
             return;
         }
@@ -256,7 +257,7 @@ public sealed partial class CellBridgeProcessor : ICobaltProcessor, IDisposable
 
         var request = _httpContextAccessor?.HttpContext?.Request
             ?? throw new InvalidOperationException($"SOAP framing needs the request origin: set {CellBridgeProcessorOptions.SectionName}:{nameof(CellBridgeProcessorOptions.WebOrigin)}.");
-        return request.Scheme + "://" + request.Host.ToUriComponent() + "/";
+        return request.Scheme + "://" + request.Host.ToUriComponent();
     }
 
     // The COBALT endpoint only runs after the access token's update permission was checked, so the

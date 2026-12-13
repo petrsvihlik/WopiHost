@@ -3,6 +3,10 @@
 		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 	<ItemGroup>
+	  <!-- cellbridge's own MS-FSSHTTP client, driven through the WOPI seam the way an Office client would. -->
+	  <PackageReference Include="CellBridge.Client" />
+	</ItemGroup>
+	<ItemGroup>
 	  <ProjectReference Include="..\..\src\WopiHost.CellBridge\WopiHost.CellBridge.csproj" />
 	</ItemGroup>
 </Project>

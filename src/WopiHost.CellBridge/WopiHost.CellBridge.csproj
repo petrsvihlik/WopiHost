@@ -30,8 +30,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- CellBridge.AspNetCore needs the shared framework, which also supplies the
-         Microsoft.Extensions.* (options, DI, logging, configuration binding) assemblies used here. -->
+    <!-- The shared framework supplies IHttpContextAccessor and the Microsoft.Extensions.*
+         (options, DI, logging, configuration binding) assemblies used here. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />
   </ItemGroup>
@@ -41,8 +41,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- CellBridge.AspNetCore brings FssHttp, FssHttpB, Storage and Storage.Abstractions transitively. -->
-    <PackageReference Include="CellBridge.AspNetCore" />
+    <!-- The protocol core only: cellbridge's HTTP endpoints, sign-in and DI registration live in
+         CellBridge.AspNetCore, which a host that serves MS-FSSHTTP over its own WOPI route does not need. -->
+    <PackageReference Include="CellBridge" />
     <PackageReference Include="CellBridge.Storage.InMemory" />
   </ItemGroup>
 

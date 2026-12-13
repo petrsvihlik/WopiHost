@@ -3,6 +3,9 @@ using System.IO.Compression;
 using System.Security.Claims;
 using System.Text;
 using System.Xml.Linq;
+using CellBridge.AspNetCore;
+using CellBridge.Client;
+using CellBridge.FssHttp;
 using CellBridge.FssHttpB;
 using FakeItEasy;
 using Microsoft.AspNetCore.Http;
@@ -16,8 +19,8 @@ namespace WopiHost.CellBridge.Tests;
 /// <summary>
 /// Drives raw MS-FSSHTTPB cell requests and SOAP cell storage requests through
 /// <see cref="CellBridgeProcessor"/> end to end: the WOPI file is imported into cellbridge, queried,
-/// locked and saved back. MTOM framing and the exact bytes Office Online Server posts over WOPI are
-/// not covered — see the project README.
+/// locked and saved back, by hand-built requests and by cellbridge's own client. MTOM framing and the
+/// exact bytes Office Online Server posts over WOPI are not covered — see the project README.
 /// </summary>
 public class CellBridgeProcessorTests
 {
@@ -174,7 +177,7 @@ public class CellBridgeProcessorTests
                     <Request Url="https://wopi.example.test/wopi/file-1.txt" RequestToken="1">
                       <SubRequest Type="WhoAmI" SubRequestToken="1" />
                       <SubRequest Type="ServerTime" SubRequestToken="2" />
-                      <SubRequest Type="GetVersions" SubRequestToken="3" />
+                      <SubRequest Type="GetDocMetaInfo" SubRequestToken="3" />
                     </Request>
                   </RequestCollection>
                 </ExecuteCellStorageRequest>
@@ -188,7 +191,10 @@ public class CellBridgeProcessorTests
         Assert.Equal("Ada Lovelace", (string?)whoAmI.Attribute("UserName"));
         Assert.Equal("Ada Lovelace", (string?)whoAmI.Attribute("UserLogin"));
         Assert.NotNull(SubResponseData(SubResponse(responseBytes, 2)).Attribute("ServerTime"));
-        Assert.Equal("Success", (string?)SubResponse(responseBytes, 3).Attribute("ErrorCode"));
+        var metadata = SubResponse(responseBytes, 3);
+        Assert.Equal("Success", (string?)metadata.Attribute("ErrorCode"));
+        var fileSize = metadata.Descendants().Single(e => e.Name.LocalName == "Property" && (string?)e.Attribute("Key") == "vti_filesize");
+        Assert.Equal(s_content.Length.ToString(CultureInfo.InvariantCulture), (string?)fileSize.Attribute("Value"));
     }
 
     [Fact]
@@ -221,7 +227,7 @@ public class CellBridgeProcessorTests
         var responseBytes = await processor.ProcessCobalt(CreateFile(), CreatePrincipal(), SoapEnvelope("""<SubRequest Type="WhoAmI" SubRequestToken="1" />"""), CancellationToken.None);
 
         var body = XDocument.Parse(Encoding.UTF8.GetString(responseBytes)).Descendants().Single(e => e.Name.LocalName == "ResponseCollection");
-        Assert.Equal("https://wopi.example.test:8443/", (string?)body.Attribute("WebUrl"));
+        Assert.Equal("https://wopi.example.test:8443", (string?)body.Attribute("WebUrl"));
     }
 
     [Fact]
@@ -281,6 +287,62 @@ public class CellBridgeProcessorTests
         Assert.False(sub.Status, sub.Error?.ErrorMessage);
         A.CallTo(() => file.OpenWriteAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly();
         Assert.Equal(newContent, written.ToArray());
+    }
+
+    [Fact]
+    public async Task ProcessCobalt_ClientSession_OpensSavesAndSyncsThroughTheWopiSeam()
+    {
+        using var processor = CreateProcessor();
+        var file = new StoredFile("file-1", "docx", MinimalDocx("before"));
+        await using var session = await OpenSessionAsync(processor, file, CreatePrincipal());
+        var opened = session.GetSnapshot();
+        var newContent = MinimalDocx("after");
+
+        var commit = await session.TryCommitAsync(opened.Revision, newContent, CancellationToken.None);
+        var synced = await session.SyncAsync(CancellationToken.None);
+
+        Assert.Equal(MinimalDocx("before"), opened.Package);
+        Assert.Equal("Ada Lovelace", session.UserLogin);
+        Assert.Equal(CellBridgeCommitStatus.Committed, commit.Status);
+        Assert.Equal(newContent, file.Content);
+        Assert.Equal(1, file.Writes);
+        Assert.Equal(commit.Revision, synced.Revision);
+        Assert.Equal(newContent, synced.Package);
+    }
+
+    [Fact]
+    public async Task ProcessCobalt_TwoClientSessions_AStaleSaveConflictsUntilTheWriterSyncs()
+    {
+        using var processor = CreateProcessor();
+        var file = new StoredFile("file-1", "docx", MinimalDocx("zero"));
+        var other = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, "user-99"),
+            new Claim(ClaimTypes.Name, "Grace Hopper"),
+        ], "test"));
+        await using var first = await OpenSessionAsync(processor, file, CreatePrincipal());
+        await using var second = await OpenSessionAsync(processor, file, other);
+        var one = MinimalDocx("one");
+        var two = MinimalDocx("two");
+
+        var saved = await first.TryCommitAsync(first.GetSnapshot().Revision, one, CancellationToken.None);
+        var stale = await second.TryCommitAsync(second.GetSnapshot().Revision, two, CancellationToken.None);
+
+        Assert.Equal(CellBridgeCommitStatus.Committed, saved.Status);
+        Assert.Equal(CellBridgeCommitStatus.Conflict, stale.Status);
+        // The rejected save never reaches the WOPI file.
+        Assert.Equal(one, file.Content);
+        Assert.Equal(1, file.Writes);
+
+        var synced = await second.SyncAsync(CancellationToken.None);
+        var retried = await second.TryCommitAsync(synced.Revision, two, CancellationToken.None);
+
+        Assert.Equal(one, synced.Package);
+        Assert.Equal(CellBridgeCommitStatus.Committed, retried.Status);
+        Assert.Equal(two, file.Content);
+        Assert.Equal(2, file.Writes);
+        var editors = await first.RefreshEditorsAsync(CancellationToken.None);
+        Assert.Equal(["Ada Lovelace", "Grace Hopper"], editors.Select(e => e.FriendlyName).Order());
     }
 
     [Fact]
@@ -465,6 +527,9 @@ public class CellBridgeProcessorTests
         var identity = new StorageManifestBuilder.StableIdentity(Fresh(), Fresh(), Fresh(), Fresh(), Fresh(), Fresh(), Fresh(), cell, Guid.NewGuid());
         var graph = FileContentPartitionBuilder.BuildQueryChangesResponse(requestId, content, identity, queried.CellKnowledgeTo + 1);
         var proposed = ((QueryChangesSubResponseData)graph.SubResponses.Single().Data!).StorageIndexExtendedGuid;
+        // A save carries the storage index it replaces next to the one it proposes.
+        graph.DataElementPackage!.DataElements.Add(
+            query.DataElementPackage.DataElements.Single(e => e.DataElementExtendedGuid.Equals(queried.StorageIndexExtendedGuid)));
 
         var request = new FsshttpbCellRequest { DataElementPackage = graph.DataElementPackage };
         request.SubRequests.Add(new FsshttpbCellSubRequest(RequestTypes.PutChanges)
@@ -536,4 +601,72 @@ public class CellBridgeProcessorTests
 
     private static XElement SubResponseData(XElement subResponse) =>
         subResponse.Elements().Single(e => e.Name.LocalName == "SubResponseData");
+
+    private static Task<CellBridgeDocumentSession> OpenSessionAsync(CellBridgeProcessor processor, StoredFile file, ClaimsPrincipal principal) =>
+        CellBridgeDocumentSession.OpenAsync(
+            new WopiCobaltTransport(processor, file, principal),
+            new Uri($"https://wopi.example.test/wopi/files/{file.Name}"),
+            new CellBridgeDocumentSessionOptions { Mode = CellBridgeDocumentSessionMode.EagerWriter, EnableRealTime = false, AutomaticallyRenewParticipation = false },
+            CancellationToken.None);
+
+    // Plays the WOPI client's part for cellbridge's own MS-FSSHTTP client: every cell storage request
+    // travels as the SOAP body of a COBALT call.
+    private sealed class WopiCobaltTransport(CellBridgeProcessor processor, IWopiWritableFile file, ClaimsPrincipal principal) : ICellBridgeClientTransport
+    {
+        public bool SupportsConditionalReview => false;
+
+        public async Task<CellStorageExecution> ExecuteAsync(CellStorageRequest request, CancellationToken cancellationToken = default)
+        {
+            var response = await processor.ProcessCobalt(file, principal, Encoding.UTF8.GetBytes(request.ToSoapEnvelope()), cancellationToken);
+            return new CellStorageExecution(CellStorageResponseParser.Parse(Encoding.UTF8.GetString(response), request), []);
+        }
+
+        public Task<ICellBridgeRealTimeChannel?> TryConnectRealTimeAsync(RealTimeConnectionTarget target, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ICellBridgeRealTimeChannel?>(null);
+    }
+
+    private sealed class StoredFile(string identifier, string extension, byte[] content) : IWopiWritableFile
+    {
+        public byte[] Content { get; private set; } = content;
+
+        public int Writes { get; private set; }
+
+        public string Name => $"{identifier}.{extension}";
+
+        public string Identifier => identifier;
+
+        public string Owner => "owner";
+
+        public bool Exists => true;
+
+        public long Length => Content.Length;
+
+        public DateTime LastWriteTimeUtc => DateTime.UnixEpoch;
+
+        public string Extension => extension;
+
+        public string? Version => null;
+
+        public ReadOnlyMemory<byte>? Checksum => null;
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<Stream>(new MemoryStream(Content, writable: false));
+
+        public Task<Stream> OpenWriteAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<Stream>(new CommitOnDispose(this));
+
+        private sealed class CommitOnDispose(StoredFile file) : MemoryStream
+        {
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    file.Content = ToArray();
+                    file.Writes++;
+                }
+
+                base.Dispose(disposing);
+            }
+        }
+    }
 }

@@ -28,8 +28,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The cellbridge commit the CellBridge.* package versions in Directory.Packages.props were built
-  # from (each nuspec's <repository commit="..."> names it). Move the two together.
+  # The cellbridge commit the lane's project paths (infra/WopiHost.AppHost/WopiHost.AppHost.csproj)
+  # are written against. It trails the commit the CellBridge.* packages in Directory.Packages.props
+  # are built from (each nuspec's <repository commit="..."> names that one).
   CELLBRIDGE_PINNED_REF: 4bce2273cd4078d357420d8b4c90c5598047e48b
 
 jobs:
