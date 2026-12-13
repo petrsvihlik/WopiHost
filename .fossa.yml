@@ -1,0 +1,40 @@
+# FOSSA scan scope for the "FOSSA scan + policy gate" step in .github/workflows/integrate.yml.
+#
+# The license/vulnerability gate covers what ships: the NuGet packages under src/. Tests, samples,
+# the Aspire AppHost and tooling are excluded so a dependency they alone pull in (e.g. YamlDotNet
+# via Aspire.Hosting) cannot fail the gate.
+#
+# Transitive NuGet dependencies are read from project.assets.json, which UseArtifactsOutput places
+# under artifacts/obj/<Project>/ rather than next to the .csproj. Each non-shipping project's
+# artifacts/obj folder is therefore excluded by name; a new test or sample project is scanned
+# until it is added here.
+version: 3
+
+paths:
+  exclude:
+    - test
+    - sample
+    - infra
+    - tools
+    # Playwright's bundled npm package, copied next to the test binaries.
+    - artifacts/bin
+    - artifacts/obj/WopiHost.AppHost
+    - artifacts/obj/WopiHost.ServiceDefaults
+    - artifacts/obj/WopiHost
+    - artifacts/obj/WopiHost.Validator
+    - artifacts/obj/WopiHost.Web
+    - artifacts/obj/WopiHost.Web.Oidc
+    - artifacts/obj/WopiHost.Web.Shared
+    - artifacts/obj/WopiHost.Abstractions.Testing
+    - artifacts/obj/WopiHost.AzureLockProvider.Tests
+    - artifacts/obj/WopiHost.AzureStorageProvider.Tests
+    - artifacts/obj/WopiHost.Cobalt.Tests
+    - artifacts/obj/WopiHost.Core.Tests
+    - artifacts/obj/WopiHost.Discovery.Tests
+    - artifacts/obj/WopiHost.E2ETests
+    - artifacts/obj/WopiHost.FileSystemProvider.Tests
+    - artifacts/obj/WopiHost.IntegrationTests
+    - artifacts/obj/WopiHost.MemoryLockProvider.Tests
+    - artifacts/obj/WopiHost.RedisLockProvider.Tests
+    - artifacts/obj/WopiHost.SmokeTests
+    - artifacts/obj/WopiHost.Url.Tests

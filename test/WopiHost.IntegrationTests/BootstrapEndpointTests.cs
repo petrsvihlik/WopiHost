@@ -57,7 +57,7 @@ public sealed class BootstrapEndpointTests(BootstrapEndpointTests.Fixture fixtur
     {
         using var client = _fixture.WopiBackend.CreateClient().AsBootstrapUser("user-2", "Bob");
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
         req.Headers.Add("X-WOPI-EcosystemOperation", "GET_ROOT_CONTAINER");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -75,7 +75,7 @@ public sealed class BootstrapEndpointTests(BootstrapEndpointTests.Fixture fixtur
 
         using var client = _fixture.WopiBackend.CreateClient().AsBootstrapUser("user-3", "Carol");
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
         req.Headers.Add("X-WOPI-EcosystemOperation", "GET_NEW_ACCESS_TOKEN");
         req.Headers.Add("X-WOPI-WopiSrc", $"https://wopi.example.com/wopi/files/{fileId}");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -93,7 +93,7 @@ public sealed class BootstrapEndpointTests(BootstrapEndpointTests.Fixture fixtur
         var fileId = await _fixture.FirstFileIdAsync();
         using var client = _fixture.WopiBackend.CreateClient().AsBootstrapUser("user-3", "Carol");
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
         req.Headers.Add("X-WOPI-EcosystemOperation", "GET_NEW_ACCESS_TOKEN");
         req.Headers.Add("X-WOPI-WopiSrc", $"https://wopi.example.com/wopi/files/{fileId}");
         var before = DateTimeOffset.UtcNow;
@@ -112,7 +112,7 @@ public sealed class BootstrapEndpointTests(BootstrapEndpointTests.Fixture fixtur
         var rootId = _fixture.RootContainerId;
         using var client = _fixture.WopiBackend.CreateClient().AsBootstrapUser("user-4", "Dave");
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
         req.Headers.Add("X-WOPI-EcosystemOperation", "GET_NEW_ACCESS_TOKEN");
         req.Headers.Add("X-WOPI-WopiSrc", $"https://wopi.example.com/wopi/containers/{rootId}");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -127,7 +127,7 @@ public sealed class BootstrapEndpointTests(BootstrapEndpointTests.Fixture fixtur
     {
         using var client = _fixture.WopiBackend.CreateClient().AsBootstrapUser("user-5", "Eve");
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
         req.Headers.Add("X-WOPI-EcosystemOperation", "GET_NEW_ACCESS_TOKEN");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -140,7 +140,7 @@ public sealed class BootstrapEndpointTests(BootstrapEndpointTests.Fixture fixtur
         using var client = _fixture.WopiBackend.CreateClient().AsBootstrapUser("user-6", "Frank");
         var missing = new string('0', 64);
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
         req.Headers.Add("X-WOPI-EcosystemOperation", "GET_NEW_ACCESS_TOKEN");
         req.Headers.Add("X-WOPI-WopiSrc", $"https://wopi.example.com/wopi/files/{missing}");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -154,7 +154,7 @@ public sealed class BootstrapEndpointTests(BootstrapEndpointTests.Fixture fixtur
         using var client = _fixture.WopiBackend.CreateClient().AsBootstrapUser("user-7", "Grace");
         var missing = new string('f', 64);
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
         req.Headers.Add("X-WOPI-EcosystemOperation", "GET_NEW_ACCESS_TOKEN");
         req.Headers.Add("X-WOPI-WopiSrc", $"https://wopi.example.com/wopi/containers/{missing}");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -167,7 +167,7 @@ public sealed class BootstrapEndpointTests(BootstrapEndpointTests.Fixture fixtur
     {
         using var client = _fixture.WopiBackend.CreateClient().AsBootstrapUser("user-8", "Heidi");
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopibootstrapper?access_token={BootstrapDummyToken}");
         req.Headers.Add("X-WOPI-EcosystemOperation", "BOGUS_OPERATION");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 

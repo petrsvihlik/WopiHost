@@ -77,7 +77,7 @@ public sealed class FileEndpointTests(ReadOnlyEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(_fixture.FirstFileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Get, $"/wopi/files/{_fixture.FirstFileId}/contents?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"/wopi/files/{_fixture.FirstFileId}/contents?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-MaxExpectedSize", "1");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 

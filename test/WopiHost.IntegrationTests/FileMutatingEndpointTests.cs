@@ -29,7 +29,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "GET_SHARE_URL");
         req.Headers.Add("X-WOPI-UrlType", urlType);
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -47,7 +47,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "GET_SHARE_URL");
         req.Headers.Add("X-WOPI-UrlType", "NotASupportedType");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -181,7 +181,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         File.Delete(diskPath);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("update"u8.ToArray()),
         };
@@ -212,7 +212,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("hello world"u8.ToArray()),
         };
@@ -229,7 +229,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("update"u8.ToArray()),
         };
@@ -250,12 +250,12 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         using var client = _fixture.WopiBackend.CreateClient();
         var url = $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}";
 
-        var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
+        using var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
         lockReq.Headers.Add("X-WOPI-Override", "LOCK");
         lockReq.Headers.Add("X-WOPI-Lock", "guarding-lock");
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(lockReq, TestContext.Current.CancellationToken)).StatusCode);
 
-        var putReq = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
+        using var putReq = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("overwrite-attempt"u8.ToArray()),
         };
@@ -278,12 +278,12 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         using var client = _fixture.WopiBackend.CreateClient();
         var url = $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}";
 
-        var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
+        using var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
         lockReq.Headers.Add("X-WOPI-Override", "LOCK");
         lockReq.Headers.Add("X-WOPI-Lock", "guards-zero-byte");
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(lockReq, TestContext.Current.CancellationToken)).StatusCode);
 
-        var putReq = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
+        using var putReq = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("create-new-attempt"u8.ToArray()),
         };
@@ -304,7 +304,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var putReq = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
+        using var putReq = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("overwrite-attempt"u8.ToArray()),
         };
@@ -316,7 +316,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
 
         // Side-effect check: the file must NOT now be locked. Probe via GET_LOCK and assert
         // the response carries the empty-lock placeholder, confirming PutFile didn't acquire.
-        var getLockReq = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
+        using var getLockReq = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
         getLockReq.Headers.Add("X-WOPI-Override", "GET_LOCK");
         var getLockResp = await client.SendAsync(getLockReq, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, getLockResp.StatusCode);
@@ -332,14 +332,14 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var url = $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}";
 
         // Acquire lock
-        var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
+        using var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
         lockReq.Headers.Add("X-WOPI-Override", "LOCK");
         lockReq.Headers.Add("X-WOPI-Lock", "lock-put");
         var lockResp = await client.SendAsync(lockReq, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, lockResp.StatusCode);
 
         // PutFile with matching lock — should succeed
-        var putReq = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
+        using var putReq = new HttpRequestMessage(HttpMethod.Put, $"/wopi/files/{fileId}/contents?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("v2"u8.ToArray()),
         };
@@ -422,7 +422,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "RENAME_FILE");
         req.Headers.Add("X-WOPI-RequestedName", "renamed");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -444,7 +444,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "RENAME_FILE");
         req.Headers.Add("X-WOPI-RequestedName", "bad/name");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -462,7 +462,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(missing);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{missing}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{missing}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "RENAME_FILE");
         req.Headers.Add("X-WOPI-RequestedName", "x");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -479,13 +479,13 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var url = $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}";
 
         // Acquire a lock first
-        var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
+        using var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
         lockReq.Headers.Add("X-WOPI-Override", "LOCK");
         lockReq.Headers.Add("X-WOPI-Lock", "lock-rename");
         await client.SendAsync(lockReq, TestContext.Current.CancellationToken);
 
         // RenameFile without the matching lock header → 409
-        var renameReq = new HttpRequestMessage(HttpMethod.Post, url);
+        using var renameReq = new HttpRequestMessage(HttpMethod.Post, url);
         renameReq.Headers.Add("X-WOPI-Override", "RENAME_FILE");
         renameReq.Headers.Add("X-WOPI-RequestedName", "x");
         var resp = await client.SendAsync(renameReq, TestContext.Current.CancellationToken);
@@ -502,7 +502,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(parentFileId, WopiFilePermissions.UserCanWrite);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("new-content"u8.ToArray()),
         };
@@ -525,7 +525,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(parentFileId, WopiFilePermissions.UserCanWrite);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("body"u8.ToArray()),
         };
@@ -545,7 +545,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(parentFileId, WopiFilePermissions.UserCanWrite);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("body"u8.ToArray()),
         };
@@ -566,7 +566,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(parentFileId, WopiFilePermissions.UserCanWrite);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("body"u8.ToArray()),
         };
@@ -597,7 +597,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent([]),
         };
@@ -618,7 +618,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new StringContent("user-blob"),
         };
@@ -641,7 +641,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new StringContent(new string('x', 2000)),
         };
@@ -658,7 +658,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(missing);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{missing}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{missing}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new StringContent("x"),
         };
@@ -677,7 +677,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "DELETE");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -695,7 +695,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(missing);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{missing}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{missing}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "DELETE");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -711,13 +711,13 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var url = $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}";
 
         // Lock
-        var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
+        using var lockReq = new HttpRequestMessage(HttpMethod.Post, url);
         lockReq.Headers.Add("X-WOPI-Override", "LOCK");
         lockReq.Headers.Add("X-WOPI-Lock", "lock-del");
         await client.SendAsync(lockReq, TestContext.Current.CancellationToken);
 
         // Delete
-        var delReq = new HttpRequestMessage(HttpMethod.Post, url);
+        using var delReq = new HttpRequestMessage(HttpMethod.Post, url);
         delReq.Headers.Add("X-WOPI-Override", "DELETE");
         var resp = await client.SendAsync(delReq, TestContext.Current.CancellationToken);
 
@@ -738,7 +738,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent([]),
         };
@@ -756,7 +756,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(missing);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{missing}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{missing}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent([]),
         };
@@ -1054,7 +1054,7 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         var token = await _fixture.MintFileTokenAsync(fileId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "BOGUS_OPERATION");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 
