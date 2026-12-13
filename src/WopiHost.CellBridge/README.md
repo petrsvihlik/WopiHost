@@ -56,16 +56,18 @@ When `ICobaltProcessor` is registered, `WopiHost.Core` advertises `SupportsCobal
 
 cellbridge's own demo (desktop Office editing against its document library) runs from the WopiHost AppHost with `AppHost:UseCellBridge=true`: a PostgreSQL container, schema init, a seeded `integration-writer` account (`AppHost:CellBridgeTestPassword`) and the library at `https://localhost:7292/library`. Windows desktop Office must trust the ASP.NET Core dev certificate; see [cellbridge's demo guide](https://github.com/PatrickMatthiesen/cellbridge/blob/main/docs/demo-library.md). This lane demonstrates cellbridge, not WopiHost + cellbridge: nothing Docker-distributable speaks Cobalt over WOPI.
 
-The demo's host and tools (`CellBridge.Web`, `CellBridge.Demo`, `CellBridge.Storage.Setup`, `CellBridge.Admin`) are not packaged, so the lane builds them from a source checkout:
+The demo's host and tools (`CellBridge.WebDemo`, `CellBridge.Storage.Setup`, `CellBridge.Admin`) are not packaged, so the lane starts them from a source checkout:
 
 ```sh
 # next to the WopiHost checkout, so the two trees are siblings
 git clone https://github.com/PatrickMatthiesen/cellbridge ../cellbridge
-git -C ../cellbridge checkout 4bce2273cd4078d357420d8b4c90c5598047e48b   # CELLBRIDGE_PINNED_REF
-dotnet build WOPI.slnx            # IncludeCellBridgeDemo auto-detects ../cellbridge/CellBridge.slnx
+git -C ../cellbridge checkout 481ddcf76ee9450e4817c10241638b4c8cb342ad   # CELLBRIDGE_PINNED_REF
+dotnet run --project infra/WopiHost.AppHost -- --AppHost:UseCellBridge=true
 ```
 
-`IncludeCellBridgeDemo` (root `Directory.Build.props`) can be forced with `-p:IncludeCellBridgeDemo=true|false`; `-p:CellBridgeRepoRoot=<path>` points elsewhere. The checkout must stay **outside** the WopiHost tree, otherwise it inherits WopiHost's central package management and fails to restore. Without it the AppHost compiles without the lane. `.github/workflows/cellbridge-integration.yml` builds the lane weekly against a pinned cellbridge commit (`CELLBRIDGE_PINNED_REF`). The lane's project paths follow cellbridge's layout at that commit, so check it out rather than `main`. The pin trails the commit the NuGet packages are built from; moving it forward means re-checking the lane's project paths against cellbridge's layout at the new commit.
+The AppHost launches the three projects by path, and Aspire builds each one in place on first start, under cellbridge's own `nuget.config` and SDK settings; they are not part of `WOPI.slnx`, and the AppHost compiles the same with or without the checkout. `AppHost:CellBridgeRepoRoot` points at a checkout elsewhere (absolute, or relative to `infra/WopiHost.AppHost`); the AppHost fails at startup with the expected path when the lane is on and no checkout is found. The checkout must stay **outside** the WopiHost tree, otherwise it inherits WopiHost's central package management and fails to restore.
+
+The lane's project paths, settings and `seed-test-user` command follow cellbridge at `CELLBRIDGE_PINNED_REF` — the commit the NuGet packages are built from — so check that commit out rather than `main`, and move the pin together with the package versions. `.github/workflows/cellbridge-integration.yml` builds the three projects weekly at the pin.
 
 ## What is still unknown
 
