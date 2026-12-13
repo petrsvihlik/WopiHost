@@ -159,15 +159,14 @@ public partial class WopiDiscoverer : IDiscoverer, IDisposable
     }
 
     ///<inheritdoc />
-    /// <remarks>Only the first app that handles <paramref name="extension"/> is consulted.</remarks>
-    /// <exception cref="UriFormatException">The matching app's <c>favIconUrl</c> is not an absolute URI.</exception>
+    /// <remarks>Only the first app that handles <paramref name="extension"/> is consulted. A <c>favIconUrl</c> that is not an absolute URI is treated as missing.</remarks>
     public async Task<Uri?> GetApplicationFavIconAsync(string extension)
     {
         var query = (await GetAppsAsync().ConfigureAwait(false))
             .Where(e => e.Descendants(ElementAction).Any(d => string.Equals(d.Attribute(AttrActionExtension)?.Value, extension, StringComparison.OrdinalIgnoreCase)))
             .Select(e => e.Attribute(AttrAppFavicon)?.Value);
         var result = query.FirstOrDefault();
-        return result is not null ? new Uri(result) : null;
+        return Uri.TryCreate(result, UriKind.Absolute, out var uri) ? uri : null;
     }
 
     ///<inheritdoc />
