@@ -158,3 +158,26 @@ Dimension-15 candidates a full test-quality sweep investigated and cleared. Don'
 - **Unit-style test classes living inside `WopiHost.IntegrationTests`** (`WopiAccessTokenMinterTests`,
   `OidcRolePermissionMapperTests`) are deliberate placement next to the flows they support; each
   declares "pure-unit, no Docker" in its doc header.
+
+## CodeQL code-scanning — dismissed alerts (added 2026-12-13)
+
+Alerts from the `security-and-quality` CodeQL suite that were investigated and dismissed in the
+Security tab. Don't re-file them from an audit, and don't restructure the code to silence them.
+
+- **`cs/useless-assignment-to-local` on `requestedName` and `newName` in
+  `ContainerMutatingEndpoints.cs` is a false positive.** Both values are read: `requestedName`
+  feeds `ResolveNewChildContainer(...)` and `newName` feeds `CreateWopiChildContainer(...)` on the
+  next line. The alerts appeared with the C# 15 adoption that introduced
+  `private union NewChildContainerOutcome(...)` and the target-typed `return new(...)` into it, so
+  the likely cause is CodeQL's C# extractor not yet modelling union types. If CodeQL gains C# 15
+  support and the alerts stop, nothing needs doing; if they recur on unrelated code, re-verify.
+- **`cs/catch-of-all-exceptions` in `test/WopiHost.E2ETests/Fixtures/DockerCheck.cs` is
+  intentional.** The Docker preflight maps every failure (missing CLI, ACL error, hung daemon) to
+  "Docker not usable" so the suite skips instead of crashing; narrowing it would make the probe
+  itself a source of test failures. The same rule on the fixture `Dispose` temp-folder cleanup
+  (`MutatingEndpointsFixture`, `PutRelativeFileOverwrite501Tests`) is covered by the best-effort
+  teardown entry above.
+
+`cs/local-not-disposed` on inline `HttpRequestMessage` in tests is a **real** finding, not a
+ledger item: tests create requests with `using var`, and only helpers that return the request
+(`LockOp`, `BuildSignedRequest`) leave disposal to the caller.

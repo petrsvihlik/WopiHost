@@ -28,7 +28,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "GET_SHARE_URL");
         req.Headers.Add("X-WOPI-UrlType", urlType);
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -45,7 +45,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "GET_SHARE_URL");
         req.Headers.Add("X-WOPI-UrlType", "NotASupportedType");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -59,7 +59,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "GET_SHARE_URL");
         // No X-WOPI-UrlType header → treated as unsupported.
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -75,7 +75,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "CREATE_CHILD_CONTAINER");
         req.Headers.Add("X-WOPI-SuggestedTarget", $"folder-{Guid.NewGuid():N}");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -93,14 +93,14 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
 
         // First create a folder with a known name…
         var name = $"folder-{Guid.NewGuid():N}";
-        var first = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var first = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         first.Headers.Add("X-WOPI-Override", "CREATE_CHILD_CONTAINER");
         first.Headers.Add("X-WOPI-RelativeTarget", name);
         var firstResp = await client.SendAsync(first, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, firstResp.StatusCode);
 
         // …then ask for it again under specific (relative) mode → 409.
-        var second = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var second = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         second.Headers.Add("X-WOPI-Override", "CREATE_CHILD_CONTAINER");
         second.Headers.Add("X-WOPI-RelativeTarget", name);
         var secondResp = await client.SendAsync(second, TestContext.Current.CancellationToken);
@@ -115,7 +115,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "CREATE_CHILD_CONTAINER");
         req.Headers.Add("X-WOPI-SuggestedTarget", "a");
         req.Headers.Add("X-WOPI-RelativeTarget", "b");
@@ -133,7 +133,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "CREATE_CHILD_CONTAINER");
         req.Headers.Add("X-WOPI-SuggestedTarget", $"bad/name-{Guid.NewGuid():N}");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -153,7 +153,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "CREATE_CHILD_CONTAINER");
         req.Headers.Add("X-WOPI-RelativeTarget", "bad/name");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -172,7 +172,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         using var client = _fixture.WopiBackend.CreateClient();
 
         var name = $"folder-{Guid.NewGuid():N}";
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "CREATE_CHILD_CONTAINER");
         req.Headers.Add("X-WOPI-RelativeTarget", name);
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -199,7 +199,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("file-body"u8.ToArray()),
         };
@@ -247,7 +247,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{_fixture.RootContainerId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent([]),
         };
@@ -269,7 +269,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var childId = await _fixture.CreateTempContainerAsync();
         var childToken = await _fixture.MintContainerTokenAsync(childId);
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{childId}?access_token={Uri.EscapeDataString(childToken)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{childId}?access_token={Uri.EscapeDataString(childToken)}");
         req.Headers.Add("X-WOPI-Override", "DELETE_CONTAINER");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -296,7 +296,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(childId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{childId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{childId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "DELETE_CONTAINER");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -310,7 +310,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(missing);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{missing}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{missing}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "DELETE_CONTAINER");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -330,7 +330,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         using var client = _fixture.WopiBackend.CreateClient();
         var newName = $"renamed-{Guid.NewGuid():N}";
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{childId}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{childId}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "RENAME_CONTAINER");
         req.Headers.Add("X-WOPI-RequestedName", newName);
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
@@ -348,7 +348,7 @@ public sealed class ContainerMutatingEndpointTests(MutatingEndpointsFixture fixt
         var token = await _fixture.MintContainerTokenAsync(missing);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{missing}?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{missing}?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-Override", "RENAME_CONTAINER");
         req.Headers.Add("X-WOPI-RequestedName", "x");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
