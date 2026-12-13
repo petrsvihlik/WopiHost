@@ -14,13 +14,15 @@ using WopiHost.Core.Models;
 namespace WopiHost.Core.Endpoints;
 
 /// <summary>
-/// Read-only Minimal-API endpoints for WOPI file resources. Read-side of the
-/// <c>/wopi/files/{id}</c> surface — CheckFileInfo, GetFile, ecosystem_pointer, ancestry.
+/// Maps the read-only Minimal-API endpoints of the <c>/wopi/files/{id}</c> surface:
+/// CheckFileInfo, GetFile, ecosystem_pointer and ancestry.
 /// </summary>
 internal static class FileEndpoints
 {
     private const string UserInfoCacheKeyPrefix = "UserInfo-";
 
+    /// <summary>Maps the read-only file endpoints.</summary>
+    /// <param name="wopi">The endpoint route builder to map the endpoints onto.</param>
     public static void MapFileEndpoints(IEndpointRouteBuilder wopi)
     {
         var files = wopi.MapGroup("/files")
@@ -39,6 +41,7 @@ internal static class FileEndpoints
             .WithSummary("GetFile — streams the file binary.")
             .WithDescription("Spec: https://learn.microsoft.com/microsoft-365/cloud-storage-partner-program/rest/files/getfile. " +
                 "Honours the X-WOPI-MaxExpectedSize header (412 when exceeded). Sets X-WOPI-ItemVersion on the response when the storage provider exposes a version.")
+            .Produces<FileStreamHttpResult>(contentType: MediaTypeNames.Application.Octet)
             .RequireWopiPermission(WopiResourceType.File, Permission.Read);
 
         files.MapGet("/{id}/ecosystem_pointer", GetEcosystem)
@@ -156,7 +159,7 @@ internal static class FileEndpoints
         var ancestors = await req.Storage.GetFileAncestors(req.Id, req.CancellationToken).ConfigureAwait(false);
         // Mint a fresh container-scoped token per ancestor URL — see IWopiResourceTokenMinter
         // for the token-trading prevention rationale.
-        var children = new List<ChildContainer>();
+        List<ChildContainer> children = [with(capacity: ancestors.Count)];
         foreach (var ancestor in ancestors)
         {
             var ancestorToken = await req.TokenMinter.MintForContainerAsync(req.Http.User, ancestor, req.CancellationToken).ConfigureAwait(false);
@@ -167,12 +170,14 @@ internal static class FileEndpoints
 }
 
 /// <summary>
-/// Parameter bundle for <see cref="FileEndpoints.CheckFileInfo"/>. <c>[FromServices]</c> on the
-/// nullable lock/cobalt/writable parameters is load-bearing: these services are optional and may
-/// not be registered in every host configuration (e.g. <c>UseCobalt=false</c> skips
-/// <c>AddCobalt()</c>). Without <c>[FromServices]</c> the Minimal-API binder doesn't see the type
-/// in DI and falls back to body inference at startup, hard-erroring before any request is served.
+/// Parameter bundle for <see cref="FileEndpoints.CheckFileInfo"/>.
 /// </summary>
+/// <remarks>
+/// <c>[FromServices]</c> on the nullable lock/cobalt/writable parameters is load-bearing: these
+/// services are optional and may not be registered in every host configuration (e.g.
+/// <c>UseCobalt=false</c> skips <c>AddCobalt()</c>). Without it the Minimal-API binder doesn't see
+/// the type in DI and falls back to body inference at startup, failing before any request is served.
+/// </remarks>
 internal readonly record struct CheckFileInfoRequest(
     [FromRoute] string Id,
     HttpContext Http,

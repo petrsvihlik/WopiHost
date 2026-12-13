@@ -3,10 +3,10 @@ using WopiHost.E2ETests.Fixtures;
 namespace WopiHost.E2ETests.OnlyOffice;
 
 /// <summary>
-/// App fixture for the ONLYOFFICE lane: boots the AppHost with <c>AppHost:UseOnlyOffice=true</c>
+/// Provides the app fixture for the ONLYOFFICE lane, which boots the AppHost with <c>AppHost:UseOnlyOffice=true</c>
 /// (Collabora + Redis off, so the suite depends on a single container) and gates on ONLYOFFICE's
 /// <c>/healthcheck</c> returning a literal <c>true</c>. Unlike <c>/hosting/discovery</c> (served by
-/// nginx almost immediately), <c>/healthcheck</c> only answers true once the document-conversion
+/// nginx almost immediately), <c>/healthcheck</c> only answers <c>true</c> once the document-conversion
 /// engine is actually ready — gating on it removes the "editor shell loads but document download
 /// fails" cold-start race.
 /// </summary>
@@ -67,23 +67,25 @@ public sealed class OnlyOfficeAppFixture : WopiAppFixtureBase
     /// tail of the internal docservice/converter logs (where WOPI download / proof / edit-mode
     /// errors are actually written — they don't surface on the container's stdout).
     /// </summary>
+    /// <returns>The container log tail followed by the internal log tails, or a placeholder message if no container is running or the capture fails.</returns>
     public override async Task<string> CaptureClientLogsAsync()
     {
         const int tailLines = 200;
         try
         {
-            var (names, _) = await RunProcessAsync("docker", "ps --filter ancestor=onlyoffice/documentserver --format {{.Names}}").ConfigureAwait(false);
+            var (names, _) = await RunProcessAsync("docker", ["ps", "--filter", "ancestor=onlyoffice/documentserver", "--format", "{{.Names}}"]).ConfigureAwait(false);
             var container = names.Trim().Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
             if (string.IsNullOrEmpty(container))
             {
                 return "<no running onlyoffice/documentserver container>";
             }
 
-            var (dockerLogs, dockerLogsErr) = await RunProcessAsync("docker", $"logs --tail {tailLines} {container}").ConfigureAwait(false);
+            var (dockerLogs, dockerLogsErr) = await RunProcessAsync("docker", ["logs", "--tail", $"{tailLines}", container]).ConfigureAwait(false);
             // The interesting WOPI diagnostics live in the docservice logs inside the container.
             var (docservice, _) = await RunProcessAsync(
                 "docker",
-                $"exec {container} sh -lc \"tail -n {tailLines} /var/log/onlyoffice/documentserver/docservice/out.log /var/log/onlyoffice/documentserver/docservice/err.log /var/log/onlyoffice/documentserver/converter/err.log 2>/dev/null\"")
+                ["exec", container, "sh", "-lc",
+                    $"tail -n {tailLines} /var/log/onlyoffice/documentserver/docservice/out.log /var/log/onlyoffice/documentserver/docservice/err.log /var/log/onlyoffice/documentserver/converter/err.log 2>/dev/null"])
                 .ConfigureAwait(false);
 
             static string Cap(string s, int max) => s.Length <= max ? s : "…(truncated)…\n" + s[^max..];

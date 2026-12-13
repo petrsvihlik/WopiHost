@@ -12,11 +12,13 @@ using WopiHost.Core.Models;
 namespace WopiHost.Core.Endpoints;
 
 /// <summary>
-/// Read-only Minimal-API endpoints for WOPI container resources. Read side of the
-/// <c>/wopi/containers/{id}</c> surface — CheckContainerInfo, ecosystem_pointer, ancestry, children.
+/// Maps the read-only Minimal-API endpoints of the <c>/wopi/containers/{id}</c> surface:
+/// CheckContainerInfo, ecosystem_pointer, ancestry and children.
 /// </summary>
 internal static class ContainerEndpoints
 {
+    /// <summary>Maps the read-only container endpoints.</summary>
+    /// <param name="wopi">The endpoint route builder to map the endpoints onto.</param>
     public static void MapContainerEndpoints(IEndpointRouteBuilder wopi)
     {
         var containers = wopi.MapGroup("/containers")
@@ -85,7 +87,7 @@ internal static class ContainerEndpoints
         // token-trading prevention rationale. Going through the injected minter keeps the
         // async-state-machine analysis precise: the await lands on an injected interface method,
         // not a same-class or shared static async helper.
-        var children = new List<ChildContainer>();
+        List<ChildContainer> children = [with(capacity: ancestors.Count)];
         foreach (var ancestor in ancestors)
         {
             var ancestorToken = await req.TokenMinter.MintForContainerAsync(req.Http.User, ancestor, req.CancellationToken).ConfigureAwait(false);

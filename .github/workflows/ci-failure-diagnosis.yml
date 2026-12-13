@@ -1,7 +1,9 @@
 name: CI Failure Diagnosis
 
 # When the main CI workflows fail, read the failed logs and post ONE concise root-cause comment on
-# the associated PR (the "why did CI go red" dig, done for you). Read-only; comments only.
+# the associated PR (the "why did CI go red" dig, done for you). A failure on master with no PR
+# (a scheduled E2E run, a direct push) goes to a per-workflow tracking issue instead, so nightly
+# breakage is visible without anyone opening the Actions tab. Read-only on code.
 #
 # Uses workflow_run rather than a step inside each CI workflow: workflow_run runs in the base-repo
 # context with access to secrets even when the failing run came from a fork PR, so it can comment on
@@ -10,7 +12,7 @@ name: CI Failure Diagnosis
 on:
   # The checkout is the base branch, not the failed run's head, so no PR code executes.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: ["Build & Test", "E2E (Collabora)"]
+    workflows: ["Build & Test", "E2E (Collabora)", "E2E (ONLYOFFICE)"]
     types: [completed]
 
 # One run at a time. Nothing is cancelled: every commit, release and scheduled run is
@@ -28,6 +30,7 @@ jobs:
       contents: read
       actions: read         # read the failed run's logs
       pull-requests: write  # comment on the associated PR
+      issues: write         # open or update the master tracking issue
       id-token: write
     steps:
       - name: Checkout repository
@@ -35,10 +38,17 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Ensure the tracking-issue label exists
+        if: github.event.workflow_run.head_branch == github.event.repository.default_branch
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh label create ci-failure --color B60205 --description "CI failing on the default branch" 2>/dev/null || true
+
       - name: Diagnose the failure
         # Advisory: a diagnosis hiccup must never affect the run it reports on.
         continue-on-error: true
-        uses: anthropics/claude-code-action@4d75e5f390ee76b2e09c1980ecc99ff3a2e088c8 # v1
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
@@ -54,11 +64,20 @@ jobs:
             2. Identify the single most likely root cause — the specific failing step / test / error.
             3. Find where to report: locate a PR for head sha ${{ github.event.workflow_run.head_sha }}
                (`gh pr list --search "${{ github.event.workflow_run.head_sha }}" --state open`, or by
-               head branch). If one exists, comment on it. If none (e.g. a direct push to master),
-               do NOTHING — do not open an issue.
-            4. Post ONE concise comment: the failing step/test, the key error line(s), and the first
-               thing to check or the likely fix.
+               head branch). If one exists, comment on it and stop there.
+               If none exists:
+               - Branch "${{ github.event.workflow_run.head_branch }}" is the default branch
+                 "${{ github.event.repository.default_branch }}": report on the tracking issue titled
+                 exactly "${{ github.event.workflow_run.name }} failing on ${{ github.event.repository.default_branch }}".
+                 Look for an OPEN issue with that exact title and the `ci-failure` label
+                 (`gh issue list --label ci-failure --state open --json number,title`). If it exists, add a
+                 comment to it; otherwise create it with `gh issue create --label ci-failure`.
+               - Any other branch: do NOTHING.
+            4. Write ONE concise report: link the run
+               (${{ github.event.workflow_run.html_url }}), the failing step/test, the key error line(s),
+               and the first thing to check or the likely fix. On a tracking issue, also say whether the
+               cause looks the same as the issue's earlier reports.
 
-            Hard constraints: read-only on code; at most ONE PR comment; no code changes, branches, or
-            issues. If it looks flaky/transient, say so in one line. If you can't pin a cause, say what
-            you ruled out rather than guessing.
+            Hard constraints: read-only on code; at most ONE comment or ONE new issue; no code changes or
+            branches; never close or edit existing issues. If it looks flaky/transient, say so in one line.
+            If you can't pin a cause, say what you ruled out rather than guessing.

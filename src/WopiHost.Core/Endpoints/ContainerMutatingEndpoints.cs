@@ -21,12 +21,16 @@ using CreateChildContainerResult = Microsoft.AspNetCore.Http.HttpResults.Results
 namespace WopiHost.Core.Endpoints;
 
 /// <summary>
-/// Mutating Minimal-API endpoints for the <c>/wopi/containers/{id}</c> surface. POST overloads
-/// share the route and verb and are discriminated by <c>X-WOPI-Override</c> via
-/// <see cref="WopiOverrideMatcherPolicy"/>.
+/// Maps the mutating Minimal-API endpoints of the <c>/wopi/containers/{id}</c> surface.
 /// </summary>
+/// <remarks>
+/// The <c>POST</c> overloads share the route and verb and are discriminated by <c>X-WOPI-Override</c>
+/// through <see cref="WopiOverrideMatcherPolicy"/>.
+/// </remarks>
 internal static class ContainerMutatingEndpoints
 {
+    /// <summary>Maps the container endpoints that modify storage.</summary>
+    /// <param name="containers">The route group to map the endpoints onto.</param>
     public static void MapContainerMutatingEndpoints(RouteGroupBuilder containers)
     {
         // The writable-storage gate applies to every mutating container endpoint. Hoist onto a
@@ -127,9 +131,9 @@ internal static class ContainerMutatingEndpoints
         var resolved = await ResolveNewChildContainer(req.Http, req.Storage, req.WritableStorage, req.Id, requestedName, isSpecificMode: req.RelativeTarget is not null, req.CancellationToken).ConfigureAwait(false);
         return resolved switch
         {
-            (null, { } conflict) => conflict,
-            (null, _) => TypedResults.StatusCode(StatusCodes.Status500InternalServerError),
-            ({ } folder, _) => await BuildSuccessAsync(folder).ConfigureAwait(false),
+            Conflict conflict => conflict,
+            IWopiContainer folder => await BuildSuccessAsync(folder).ConfigureAwait(false),
+            null => TypedResults.StatusCode(StatusCodes.Status500InternalServerError),
         };
 
         async Task<JsonHttpResult<CreateChildContainerResponse>> BuildSuccessAsync(IWopiContainer folder)
@@ -143,11 +147,15 @@ internal static class ContainerMutatingEndpoints
     }
 
     /// <summary>
-    /// Dispatches the relative-target ("specific mode") and suggested-target name-negotiation
-    /// branches. Returns <c>(folder, null)</c> on success or <c>(null, conflict)</c> when the
-    /// specific-mode name collides — the conflict result writes <c>X-WOPI-ValidRelativeTarget</c>.
+    /// Creates the child container through the relative-target ("specific mode") or suggested-target
+    /// name-negotiation branch.
     /// </summary>
-    private static async Task<(IWopiContainer? folder, Conflict? conflict)> ResolveNewChildContainer(
+    /// <returns>
+    /// The created container on success; a <see cref="Conflict"/> when the specific-mode name collides,
+    /// in which case the <c>X-WOPI-ValidRelativeTarget</c> response header carries a suggested name;
+    /// or empty contents when the provider fails to create the container.
+    /// </returns>
+    private static async Task<NewChildContainerOutcome> ResolveNewChildContainer(
         HttpContext httpContext, IWopiStorageProvider storage, IWopiWritableStorageProvider writableStorage, string id, string requestedName, bool isSpecificMode, CancellationToken cancellationToken)
     {
         if (isSpecificMode)
@@ -158,21 +166,28 @@ internal static class ContainerMutatingEndpoints
             {
                 var suggestedName = await writableStorage.GetSuggestedContainerName(id, requestedName, cancellationToken).ConfigureAwait(false);
                 httpContext.Response.Headers[WopiHeaders.ValidRelativeTarget] = UtfString.FromDecoded(suggestedName).ToString(true);
-                return (null, TypedResults.Conflict());
+                return TypedResults.Conflict();
             }
-            return (await writableStorage.CreateWopiChildContainer(id, requestedName, cancellationToken).ConfigureAwait(false), null);
+            return new(await writableStorage.CreateWopiChildContainer(id, requestedName, cancellationToken).ConfigureAwait(false));
         }
         // suggested-target branch — host may dedupe the name.
         var newName = await writableStorage.GetSuggestedContainerName(id, requestedName, cancellationToken).ConfigureAwait(false);
-        return (await writableStorage.CreateWopiChildContainer(id, newName, cancellationToken).ConfigureAwait(false), null);
+        return new(await writableStorage.CreateWopiChildContainer(id, newName, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
-    /// Sanitises a container name via <see cref="WopiFileNameSanitiser"/>. Container names have
-    /// no concept of extension, so this drops straight to the scrub helper — there's nothing to
-    /// preserve on the right-hand side. Falls back to a fresh GUID when the scrubbed name is
-    /// unusable (empty / path-nav).
+    /// Represents the outcome of <see cref="ResolveNewChildContainer"/>: the created container, a
+    /// name conflict, or empty contents when the provider returned no container.
     /// </summary>
+    private union NewChildContainerOutcome(IWopiContainer?, Conflict);
+
+    /// <summary>
+    /// Sanitizes a container name via <see cref="WopiFileNameSanitiser"/>.
+    /// </summary>
+    /// <returns>The scrubbed name, or a fresh GUID when the scrubbed name is unusable (empty or path navigation).</returns>
+    /// <remarks>
+    /// Container names have no extension, so the name goes straight to the scrub helper.
+    /// </remarks>
     private static string SanitiseContainerName(string invalid)
         => WopiFileNameSanitiser.ScrubOrNull(invalid) ?? Guid.NewGuid().ToString("N");
 
@@ -279,7 +294,8 @@ internal static class ContainerMutatingEndpoints
     }
 }
 
-/// <summary>Response payload for <c>RenameContainer</c> — single required <c>Name</c> property per spec.</summary>
+/// <summary>Represents the <c>RenameContainer</c> response payload.</summary>
+/// <param name="Name">The container's new name.</param>
 public sealed record RenameContainerResponse(string Name);
 
 // [FromServices] on IWopiWritableStorageProvider? is load-bearing — see the equivalent note in
