@@ -151,7 +151,7 @@ public sealed class ContainerEndpointTests(ReadOnlyEndpointsFixture fixture)
         var token = await _fixture.MintContainerTokenAsync(_fixture.RootContainerId);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Get, $"/wopi/containers/{_fixture.RootContainerId}/children?access_token={Uri.EscapeDataString(token)}");
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"/wopi/containers/{_fixture.RootContainerId}/children?access_token={Uri.EscapeDataString(token)}");
         req.Headers.Add("X-WOPI-FileExtensionFilterList", ".docx,.xlsx");
         var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
 

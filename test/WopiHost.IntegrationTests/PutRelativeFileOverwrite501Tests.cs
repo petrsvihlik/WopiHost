@@ -53,7 +53,7 @@ public sealed class PutRelativeFileOverwrite501Tests : IClassFixture<PutRelative
         var token = await _fixture.MintFileTokenAsync(parentFileId, WopiFilePermissions.UserCanWrite);
         using var client = _fixture.WopiBackend.CreateClient();
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("new-content"u8.ToArray()),
         };
@@ -81,7 +81,7 @@ public sealed class PutRelativeFileOverwrite501Tests : IClassFixture<PutRelative
 
         // Use a non-existent name — GUID-stemmed so it can't collide.
         var freshName = $"fresh-{Guid.NewGuid():N}.txt";
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{parentFileId}?access_token={Uri.EscapeDataString(token)}")
         {
             Content = new ByteArrayContent("body"u8.ToArray()),
         };
