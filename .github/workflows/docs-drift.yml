@@ -1,31 +1,73 @@
 name: Docs Drift Check
 
-# On PRs that touch the public API or READMEs, run a focused documentation-accuracy pass (dimension
-# 11 of the codebase-audit skill, single-dimension mode) and comment if any doc/wiki reference went
-# stale — catching the class of bug where a rename or a changed port leaves the docs lying. Read-only.
+# Runs a focused documentation-accuracy pass (dimension 11 of the codebase-audit skill,
+# single-dimension mode) whenever code, config or docs change, catching the class of bug where a
+# rename or a changed port leaves the READMEs or the wiki lying.
+#
+# Two lanes:
+# - PR lane: internal, human-authored PRs get a sticky comment listing stale docs. Read-only.
+# - Master lane: pushes to master that no PR run already covered (Dependabot / baseline-bump
+#   merges, fork PRs, direct pushes) are checked after the fact. In-repo drift goes into a single
+#   open `docs-drift` issue. Wiki drift is fixed directly in the wiki when the WIKI_PUSH_TOKEN
+#   secret is set (a PAT with Contents: write on this repo; GITHUB_TOKEN can't write to wikis),
+#   otherwise it is reported in the issue too.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    paths:
-      - 'src/**/*.cs'
-      - '**/README.md'
+    paths:  # keep in sync with the push list
+      - 'src/**'
+      - 'sample/**'
+      - 'infra/**'
+      - 'tools/**'
+      - 'scripts/**'
+      - '**/*.md'
+      - '**/*.csproj'
+      - '**/appsettings*.json'
+      - '**/launchSettings.json'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+  push:
+    branches: [master]
+    paths:  # keep in sync with the pull_request list
+      - 'src/**'
+      - 'sample/**'
+      - 'infra/**'
+      - 'tools/**'
+      - 'scripts/**'
+      - '**/*.md'
+      - '**/*.csproj'
+      - '**/appsettings*.json'
+      - '**/launchSettings.json'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Check changes since this ref (default: the latest release tag)'
+        required: false
+        default: ''
 
-# Supersede an in-flight run for the same PR rather than letting both finish: the two
-# race to write the same sticky comments and check statuses, and the loser can be the
-# newer one. Runs on master, releases and schedules are never cancelled — each commit's
-# result is wanted on its own.
+# PR runs supersede an in-flight run for the same PR: the two race to write the same sticky
+# comment, and the loser can be the newer one. Master runs are grouped per commit and never
+# cancelled — each pushed range is wanted on its own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  docs-drift:
+  pr:
     # Internal, human-authored PRs only — the OIDC token exchange doesn't work in the
     # secret-less fork context, and the action refuses a bot initiator outright (same two
-    # constraints as claude-code-review.yml, which documents them).
+    # constraints as claude-code-review.yml, which documents them). The master lane picks
+    # up whatever this skips once it merges.
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -34,6 +76,8 @@ jobs:
       pull-requests: write
       issues: write     # delete this job's own prior (now-stale) comment before re-posting
       id-token: write
+    env:
+      WIKI_AUTOFIX: ${{ secrets.WIKI_PUSH_TOKEN != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -53,11 +97,15 @@ jobs:
             mode.
 
             Read .claude/skills/codebase-audit/references/continuous.md and the dimension-11 section
-            of references/dimensions.md first, then:
+            of .claude/skills/codebase-audit/references/dimensions.md first, then:
             1. `gh pr diff ${{ github.event.pull_request.number }}` — collect every public
-               type/member/namespace/config-key/port/path that this PR renamed, removed, or changed.
-            2. For each, grep the in-repo READMEs AND the wiki (clone it read-only via
-               scripts/fetch-wiki.sh) for now-stale references.
+               type/member/namespace, config key, AppHost flag, port, path, package id, target
+               framework and documented behavior that this PR renamed, removed, or changed. If the
+               PR edits docs, also check the edited text against the code.
+            2. For each, grep every tracked Markdown file (`git ls-files '*.md'`: READMEs, CLAUDE.md,
+               CONTRIBUTING.md, …) AND the wiki (clone it read-only with
+               `.claude/skills/codebase-audit/scripts/fetch-wiki.sh`, which prints its path) for
+               now-stale references.
             3. Sticky comment — keep at most ONE live docs-drift comment so re-runs don't pile up.
                First delete this job's previous comment: list PR comments via
                `gh api repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments`,
@@ -65,10 +113,137 @@ jobs:
                `gh api -X DELETE repos/${{ github.repository }}/issues/comments/<id>` each.
             4. If anything is stale, post exactly ONE new comment whose FIRST line is the hidden
                marker `<!-- docs-drift -->`, then each `doc:line → what's now wrong → corrected value`.
-               If a wiki page is affected, note the wiki is a separate repo the maintainer must update
-               by hand (this job can't). If nothing is stale, post nothing — step 3 already removed the
-               prior comment, leaving the PR clean.
+               For wiki pages: WIKI_AUTOFIX is `${{ env.WIKI_AUTOFIX }}`. If `true`, say the wiki
+               will be corrected automatically once this PR merges to master; otherwise say the wiki
+               is a separate repo the maintainer must update by hand. If nothing is stale, post
+               nothing — step 3 already removed the prior comment, leaving the PR clean.
 
-            Hard constraints: read-only on code; at most ONE live comment (always marker-prefixed);
-            no code changes. Apply the audit skill's net-win bar — only flag genuinely stale or
-            misleading docs, never style nits.
+            Hard constraints: read-only on code and wiki; at most ONE live comment (always
+            marker-prefixed); no code changes. Apply the audit skill's net-win bar — only flag
+            genuinely stale or misleading docs, never style nits.
+
+  master:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read   # look up which PR each pushed commit came from
+      issues: write         # open/comment on the docs-drift issue
+      id-token: write
+    env:
+      WIKI_AUTOFIX: ${{ secrets.WIKI_PUSH_TOKEN != '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0   # need the pushed range and the release tags
+          persist-credentials: false
+
+      - name: Work out the range to check
+        id: range
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE_INPUT: ${{ inputs.base }}
+        run: |
+          set -euo pipefail
+          head=$(git rev-parse HEAD)
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            base=${BASE_INPUT:-$(git describe --tags --abbrev=0)}
+            base=$(git rev-parse "$base")
+            run=true
+          else
+            # A force-push or a branch creation leaves `before` unreachable or all zeros.
+            if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then base=$BEFORE; else base=$(git rev-parse HEAD~1); fi
+            # A commit from a merged, human-authored, same-repo PR was already checked by the PR
+            # lane; anything else (bot PRs, fork PRs, direct pushes) needs a check now.
+            run=false
+            for sha in $(git rev-list "$base..$head"); do
+              covered=$(gh api "repos/$REPO/commits/$sha/pulls" --jq \
+                "[.[] | select(.merged_at != null and .head.repo.full_name == \"$REPO\" and .user.type != \"Bot\")] | length")
+              if [ "$covered" = "0" ]; then
+                echo "$sha did not come through a checked PR."
+                run=true
+                break
+              fi
+            done
+          fi
+          echo "Range: $base..$head (run=$run)"
+          { echo "base=$base"; echo "head=$head"; echo "run=$run"; } >> "$GITHUB_OUTPUT"
+
+      - name: Clone the wiki
+        id: wiki
+        if: steps.range.outputs.run == 'true'
+        # Cloned anonymously: the push token never reaches the agent, only the push step below.
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/wiki"
+          git clone --quiet "https://github.com/${{ github.repository }}.wiki.git" "$dest"
+          git -C "$dest" config user.name "github-actions[bot]"
+          git -C "$dest" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          { echo "path=$dest"; echo "start=$(git -C "$dest" rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
+
+      - name: Check for documentation drift
+        if: steps.range.outputs.run == 'true'
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: >-
+            --allowed-tools "Bash,Read,Grep,Glob,Edit,Write"
+            --add-dir "${{ steps.wiki.outputs.path }}"
+          prompt: |
+            Run a focused DOCUMENTATION-DRIFT check on master in ${{ github.repository }} for the
+            commits ${{ steps.range.outputs.base }}..${{ steps.range.outputs.head }} — dimension 11
+            of the codebase-audit skill, single-dimension mode.
+
+            Read .claude/skills/codebase-audit/references/continuous.md and the dimension-11 section
+            of .claude/skills/codebase-audit/references/dimensions.md first, then:
+            1. `git log` and `git diff ${{ steps.range.outputs.base }}..${{ steps.range.outputs.head }}`
+               — collect every public type/member/namespace, config key, AppHost flag, port, path,
+               package id or version floor, target framework and documented behavior that changed.
+            2. For each, grep every tracked Markdown file (`git ls-files '*.md'`) AND the wiki, which
+               is already cloned at `${{ steps.wiki.outputs.path }}`, for now-stale references.
+            3. Wiki drift. WIKI_AUTOFIX is `${{ env.WIKI_AUTOFIX }}`.
+               - If `true`: fix each stale wiki page in place under `${{ steps.wiki.outputs.path }}`
+                 (minimal edits that make the page match the code on master; keep the page's
+                 structure and voice), then commit there with
+                 `git -C ${{ steps.wiki.outputs.path }} commit -am "Sync with ${{ github.repository }}@<short head sha>: <summary>"`.
+                 Do NOT push; a later step pushes. Mention the fixed pages in the issue (step 4)
+                 only if there is also in-repo drift to report.
+               - Otherwise: do not edit the wiki; report wiki drift in the issue like in-repo drift.
+            4. In-repo drift (and wiki drift when not auto-fixed) goes into ONE issue labelled
+               `docs-drift` (`gh label create docs-drift --color FBCA04 --force` first).
+               `gh issue list --label docs-drift --state open` — if one is open, add a comment with
+               only the NEW findings (skip any it already lists); otherwise open one titled
+               "[Docs drift] Stale documentation on master". List each as
+               `doc:line → what's now wrong → corrected value`, with the source file:line verified
+               against, and end the body or comment with `audited-sha: ${{ steps.range.outputs.head }}`.
+               If nothing in-repo is stale (and no unfixed wiki drift remains), open or comment on
+               nothing.
+
+            Hard constraints: never edit, commit or push anything in the main repository; never open
+            pull requests; the only writes allowed are wiki commits (when WIKI_AUTOFIX is true) and
+            the single docs-drift issue or comment. Apply the audit skill's net-win bar — only flag
+            or fix genuinely stale or misleading docs, never style nits.
+
+      - name: Push wiki fixes
+        if: steps.range.outputs.run == 'true' && env.WIKI_AUTOFIX == 'true'
+        env:
+          WIKI_PUSH_TOKEN: ${{ secrets.WIKI_PUSH_TOKEN }}
+          WIKI: ${{ steps.wiki.outputs.path }}
+          START: ${{ steps.wiki.outputs.start }}
+        run: |
+          set -euo pipefail
+          if [ "$(git -C "$WIKI" rev-parse HEAD)" = "$START" ]; then
+            echo "No wiki changes."
+            exit 0
+          fi
+          git -C "$WIKI" log --oneline "$START..HEAD"
+          branch=$(git -C "$WIKI" rev-parse --abbrev-ref HEAD)
+          remote="https://x-access-token:${WIKI_PUSH_TOKEN}@github.com/${{ github.repository }}.wiki.git"
+          # Another master run may have pushed meanwhile; replay these commits on top of it.
+          git -C "$WIKI" pull --quiet --rebase "$remote" "$branch"
+          git -C "$WIKI" push --quiet "$remote" "HEAD:$branch"
