@@ -293,7 +293,8 @@ public class CellBridgeProcessorTests
     public async Task ProcessCobalt_ClientSession_OpensSavesAndSyncsThroughTheWopiSeam()
     {
         using var processor = CreateProcessor();
-        var file = new StoredFile("file-1", "docx", MinimalDocx("before"));
+        var original = MinimalDocx("before");
+        var file = new StoredFile("file-1", "docx", original);
         await using var session = await OpenSessionAsync(processor, file, CreatePrincipal());
         var opened = session.GetSnapshot();
         var newContent = MinimalDocx("after");
@@ -301,7 +302,7 @@ public class CellBridgeProcessorTests
         var commit = await session.TryCommitAsync(opened.Revision, newContent, CancellationToken.None);
         var synced = await session.SyncAsync(CancellationToken.None);
 
-        Assert.Equal(MinimalDocx("before"), opened.Package);
+        Assert.Equal(original, opened.Package);
         Assert.Equal("Ada Lovelace", session.UserLogin);
         Assert.Equal(CellBridgeCommitStatus.Committed, commit.Status);
         Assert.Equal(newContent, file.Content);
