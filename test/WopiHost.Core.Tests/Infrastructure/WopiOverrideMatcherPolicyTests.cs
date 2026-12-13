@@ -79,7 +79,7 @@ public sealed class WopiOverrideMatcherPolicyTests : IAsyncLifetime
     [InlineData("OP_B", "\"B:abc\"")]
     public async Task Dispatches_To_Endpoint_With_Matching_Override(string headerValue, string expectedBody)
     {
-        var req = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
         req.Headers.Add(WopiHeaders.WopiOverride, headerValue);
         // OP_B requires authentication — supply the trigger header.
         req.Headers.Add(AuthHeader, "1");
@@ -107,7 +107,7 @@ public sealed class WopiOverrideMatcherPolicyTests : IAsyncLifetime
         // to HttpMethodMatcherPolicy alone; custom matcher policies that nullify candidates
         // cannot re-emit it. The MVC HttpHeaderAttribute action constraint falls through the
         // same way today. See WopiOverrideMatcherPolicy's "Selection failure mode" remarks.
-        var req = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
 
         var resp = await _client!.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -117,7 +117,7 @@ public sealed class WopiOverrideMatcherPolicyTests : IAsyncLifetime
     [Fact]
     public async Task Unknown_Override_Value_Returns_NotFound()
     {
-        var req = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
         req.Headers.Add(WopiHeaders.WopiOverride, "BOGUS_VALUE");
 
         var resp = await _client!.SendAsync(req, TestContext.Current.CancellationToken);
@@ -129,20 +129,20 @@ public sealed class WopiOverrideMatcherPolicyTests : IAsyncLifetime
     public async Task Authorization_Is_Evaluated_Against_Selected_Endpoint()
     {
         // OP_A endpoint does not require authentication: anonymous succeeds.
-        var anonA = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
+        using var anonA = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
         anonA.Headers.Add(WopiHeaders.WopiOverride, "OP_A");
         var anonAResp = await _client!.SendAsync(anonA, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, anonAResp.StatusCode);
 
         // OP_B endpoint requires authentication: anonymous → 401.
-        var anonB = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
+        using var anonB = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
         anonB.Headers.Add(WopiHeaders.WopiOverride, "OP_B");
         var anonBResp = await _client!.SendAsync(anonB, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, anonBResp.StatusCode);
 
         // OP_B with the auth trigger header → 200. Confirms the auth policy belongs to the
         // endpoint the matcher selected (not the alphabetically first or some merged set).
-        var authB = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
+        using var authB = new HttpRequestMessage(HttpMethod.Post, "/test/abc");
         authB.Headers.Add(WopiHeaders.WopiOverride, "OP_B");
         authB.Headers.Add(AuthHeader, "1");
         var authBResp = await _client!.SendAsync(authB, TestContext.Current.CancellationToken);
@@ -225,7 +225,7 @@ public sealed class WopiOverrideMatcherPolicyTests : IAsyncLifetime
         [Fact]
         public async Task Metadata_Less_Sibling_Wins_When_Override_Does_Not_Match()
         {
-            var req = new HttpRequestMessage(HttpMethod.Post, "/sibling/abc");
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/sibling/abc");
             // No X-WOPI-Override — invalidates the OP_A endpoint, leaves the metadata-less one.
             var resp = await _client!.SendAsync(req, TestContext.Current.CancellationToken);
 
@@ -284,7 +284,7 @@ public sealed class WopiOverrideMatcherPolicyTests : IAsyncLifetime
         [Fact]
         public async Task Skips_Already_Invalidated_Candidate()
         {
-            var req = new HttpRequestMessage(HttpMethod.Post, "/pre/abc");
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/pre/abc");
             req.Headers.Add(WopiHeaders.WopiOverride, "OP_X");
             var resp = await _client!.SendAsync(req, TestContext.Current.CancellationToken);
 
