@@ -1,0 +1,89 @@
+name: NuGet downloads badge
+
+# Sums totalDownloads across every WopiHost* package owned by petrsvihlik on NuGet.org and
+# publishes a shields.io endpoint JSON to the orphan `badges` branch, which the README badge reads.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish badge JSON
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NUGET_OWNER: petrsvihlik
+      BADGE_BRANCH: badges
+      BADGE_FILE: nuget-downloads.json
+    steps:
+      - name: Sum downloads
+        id: sum
+        shell: bash
+        run: |
+          set -euo pipefail
+          search=$(curl -fsS --retry 3 https://api.nuget.org/v3/index.json \
+            | jq -r '[.resources[] | select(."@type" == "SearchQueryService")][0]."@id"')
+          curl -fsS --retry 3 --get "$search" \
+            --data-urlencode "q=owner:${NUGET_OWNER}" \
+            -d take=1000 -d prerelease=true -d semVerLevel=2.0.0 > search.json
+
+          # The owner filter is a search hint, not an exact match, so ownership and the id prefix are re-checked here.
+          jq --arg owner "$NUGET_OWNER" '[.data[]
+              | select(.id | ascii_downcase | startswith("wopihost"))
+              | select([.owners] | flatten | map(ascii_downcase) | index($owner | ascii_downcase))
+              | {id, totalDownloads}]' search.json > packages.json
+
+          total=$(jq '[.[].totalDownloads] | add // 0' packages.json)
+          if [ "$total" -le 0 ]; then
+            echo "::error::No WopiHost packages found for owner ${NUGET_OWNER}"
+            exit 1
+          fi
+
+          {
+            echo "### NuGet downloads: ${total}"
+            echo
+            echo "| Package | Downloads |"
+            echo "|---|--:|"
+            jq -r 'sort_by(-.totalDownloads)[] | "| \(.id) | \(.totalDownloads) |"' packages.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          jq -n --argjson total "$total" '
+            def compact:
+              if . >= 1000000 then "\((. / 100000 | floor) / 10)M"
+              elif . >= 1000 then "\((. / 100 | floor) / 10)k"
+              else tostring end;
+            { schemaVersion: 1, label: "nuget downloads", message: ($total | compact),
+              color: "blue", namedLogo: "nuget", cacheSeconds: 3600 }' > "$BADGE_FILE"
+          cat "$BADGE_FILE"
+
+      - name: Push to badges branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir publish && mv "$BADGE_FILE" publish/ && cd publish
+          git init -q -b "$BADGE_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          if git fetch -q --depth=1 origin "$BADGE_BRANCH" 2>/dev/null \
+            && git show "FETCH_HEAD:${BADGE_FILE}" 2>/dev/null | cmp -s - "$BADGE_FILE"; then
+            echo "Badge unchanged."
+            exit 0
+          fi
+
+          # A single force-pushed commit keeps the branch from accumulating a daily history.
+          git add "$BADGE_FILE"
+          git commit -q -m "Update NuGet downloads badge"
+          git push -q --force origin "HEAD:${BADGE_BRANCH}"
