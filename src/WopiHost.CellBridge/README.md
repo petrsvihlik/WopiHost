@@ -98,6 +98,10 @@ dotnet add package WopiHost.CellBridge --prerelease
 
 cellbridge publishes its libraries to NuGet.org as `0.1.0-beta.*` prereleases, all on one version: the core (`CellBridge`, `CellBridge.FssHttpB`), the hosting layer (`CellBridge.AspNetCore`), storage providers (`CellBridge.Storage.InMemory`, `.FileSystem`, `.PostgreSql`, `.SqlServer`), a client (`CellBridge.Client`) and optional add-ons (lists, browser editors, MCP tools, a CLI). That is the channel WopiHost's own packages use, so `Directory.Packages.props` and Dependabot track them. `CellBridge.FssHttp`, `CellBridge.Storage`, `CellBridge.Storage.Abstractions` and `CellBridge.Storage.Conformance` stopped at `0.1.0-beta.4`; their types moved into `CellBridge`. A container image would suit cellbridge's *standalone* server, but WopiHost needs the engine in-process behind `ICobaltProcessor`, so NuGet is the channel that matters here. Only cellbridge's demo host and tools stay source-only.
 
+## Thanks
+
+This package exists because of [Patrick Matthiesen](https://github.com/PatrickMatthiesen). He wrote cellbridge, offered it as an open-source path off `Microsoft.CobaltCore`, added the host-facing APIs this adapter relies on (the transport-agnostic request processor, host-supplied document ids, per-request authorization, accepted-save receipts and the shared lock bridge), published it to NuGet, and sketched how WopiHost could use the lock bridge. Thank you, Patrick.
+
 ## License
 
 [MIT](../../LICENSE.txt). cellbridge is MIT-licensed by Patrick Matthiesen; its vendored Microsoft protocol test code retains its own notice.

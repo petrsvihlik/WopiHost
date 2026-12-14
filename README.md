@@ -97,6 +97,10 @@ Everything beyond the basics lives in the **[wiki](https://github.com/petrsvihli
 | **Collabora Online (CODE)** | Development / CI only | Free and redistributable, runs as a Docker container. Useful for end-to-end testing without a Microsoft license; not a substitute for OOS or M365. See the [wiki](https://github.com/petrsvihlik/WopiHost/wiki/Collabora-Online) for the AppHost wiring. |
 | **ONLYOFFICE Docs** | Development / CI only | Free Community edition, runs as a Docker container. A second independent WOPI client for end-to-end testing alongside Collabora; not a substitute for OOS or M365. |
 
+## Thanks
+
+- [Patrick Matthiesen](https://github.com/PatrickMatthiesen) wrote [cellbridge](https://github.com/PatrickMatthiesen/cellbridge), the open-source MS-FSSHTTP engine behind `WopiHost.CellBridge`. He offered it to this project, shaped its host APIs around WopiHost's needs and published it on NuGet, which makes an open-source alternative to the proprietary `Microsoft.CobaltCore` possible.
+
 ## License
 
 - [LICENSE.txt](https://github.com/petrsvihlik/WopiHost/blob/master/LICENSE.txt) — license for this project.
