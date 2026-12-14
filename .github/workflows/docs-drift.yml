@@ -11,6 +11,9 @@ name: Docs Drift Check
 #   open `docs-drift` issue. Wiki drift is fixed directly in the wiki when the WIKI_PUSH_TOKEN
 #   secret is set (a PAT with Contents: write on this repo; GITHUB_TOKEN can't write to wikis),
 #   otherwise it is reported in the issue too.
+#   claude-code-action rejects `push` events ("Unsupported event type: push"), so the push run
+#   only works out the range and re-dispatches this workflow; the check itself always runs
+#   under workflow_dispatch.
 
 on:
   pull_request:
@@ -49,6 +52,10 @@ on:
     inputs:
       base:
         description: 'Check changes since this ref (default: the latest release tag)'
+        required: false
+        default: ''
+      head:
+        description: 'Check changes up to this ref (default: the dispatched ref)'
         required: false
         default: ''
 
@@ -122,13 +129,52 @@ jobs:
             marker-prefixed); no code changes. Apply the audit skill's net-win bar — only flag
             genuinely stale or misleading docs, never style nits.
 
+  master-range:
+    # Decides whether a master push needs a check and, if so, dispatches it (see the header).
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read   # look up which PR each pushed commit came from
+      actions: write        # dispatch the master lane
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0   # need the pushed range
+          persist-credentials: false
+
+      - name: Work out the range and dispatch the check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          head=$(git rev-parse HEAD)
+          # A force-push or a branch creation leaves `before` unreachable or all zeros.
+          if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then base=$BEFORE; else base=$(git rev-parse HEAD~1); fi
+          # A commit from a merged, human-authored, same-repo PR was already checked by the PR
+          # lane; anything else (bot PRs, fork PRs, direct pushes) needs a check now.
+          for sha in $(git rev-list "$base..$head"); do
+            covered=$(gh api "repos/$REPO/commits/$sha/pulls" --jq \
+              "[.[] | select(.merged_at != null and .head.repo.full_name == \"$REPO\" and .user.type != \"Bot\")] | length")
+            if [ "$covered" = "0" ]; then
+              echo "$sha did not come through a checked PR; dispatching a check of $base..$head."
+              gh workflow run docs-drift.yml --repo "$REPO" --ref "$REF" -f base="$base" -f head="$head"
+              exit 0
+            fi
+          done
+          echo "Every commit in $base..$head came through a checked PR."
+
   master:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-      pull-requests: read   # look up which PR each pushed commit came from
       issues: write         # open/comment on the docs-drift issue
       id-token: write
     env:
@@ -137,46 +183,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0   # need the pushed range and the release tags
+          fetch-depth: 0   # need the range and the release tags
           persist-credentials: false
 
       - name: Work out the range to check
         id: range
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           BASE_INPUT: ${{ inputs.base }}
+          HEAD_INPUT: ${{ inputs.head }}
         run: |
           set -euo pipefail
-          head=$(git rev-parse HEAD)
-          if [ "$EVENT" = "workflow_dispatch" ]; then
-            base=${BASE_INPUT:-$(git describe --tags --abbrev=0)}
-            base=$(git rev-parse "$base")
-            run=true
-          else
-            # A force-push or a branch creation leaves `before` unreachable or all zeros.
-            if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then base=$BEFORE; else base=$(git rev-parse HEAD~1); fi
-            # A commit from a merged, human-authored, same-repo PR was already checked by the PR
-            # lane; anything else (bot PRs, fork PRs, direct pushes) needs a check now.
-            run=false
-            for sha in $(git rev-list "$base..$head"); do
-              covered=$(gh api "repos/$REPO/commits/$sha/pulls" --jq \
-                "[.[] | select(.merged_at != null and .head.repo.full_name == \"$REPO\" and .user.type != \"Bot\")] | length")
-              if [ "$covered" = "0" ]; then
-                echo "$sha did not come through a checked PR."
-                run=true
-                break
-              fi
-            done
-          fi
-          echo "Range: $base..$head (run=$run)"
-          { echo "base=$base"; echo "head=$head"; echo "run=$run"; } >> "$GITHUB_OUTPUT"
+          base=$(git rev-parse "${BASE_INPUT:-$(git describe --tags --abbrev=0)}")
+          head=$(git rev-parse "${HEAD_INPUT:-HEAD}")
+          echo "Range: $base..$head"
+          { echo "base=$base"; echo "head=$head"; } >> "$GITHUB_OUTPUT"
 
       - name: Clone the wiki
         id: wiki
-        if: steps.range.outputs.run == 'true'
         # Cloned anonymously: the push token never reaches the agent, only the push step below.
         run: |
           set -euo pipefail
@@ -187,7 +210,6 @@ jobs:
           { echo "path=$dest"; echo "start=$(git -C "$dest" rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
 
       - name: Check for documentation drift
-        if: steps.range.outputs.run == 'true'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -230,7 +252,7 @@ jobs:
             or fix genuinely stale or misleading docs, never style nits.
 
       - name: Push wiki fixes
-        if: steps.range.outputs.run == 'true' && env.WIKI_AUTOFIX == 'true'
+        if: env.WIKI_AUTOFIX == 'true'
         env:
           WIKI_PUSH_TOKEN: ${{ secrets.WIKI_PUSH_TOKEN }}
           WIKI: ${{ steps.wiki.outputs.path }}
