@@ -93,26 +93,38 @@ jobs:
 
       # release.yml and this workflow both fire on `release: published`, so the target version
       # is typically not on NuGet.org yet when this starts — 9.3.0 took roughly eight minutes
-      # from the release to being served. Everything below needs the package to exist: the
-      # verification restores it as a validation baseline, and the PR's own checks restore it
-      # too, which is what left #694's CodeQL run red until it was re-run by hand.
-      - name: Wait for the baseline package on NuGet.org
+      # from the release to being served. Everything below needs the packages to exist: the
+      # verification restores each one as a validation baseline, and the PR's own checks restore
+      # them too, which is what left #694's CodeQL run red until it was re-run by hand. NuGet.org
+      # indexes each package on its own schedule, minutes apart, so every published package is
+      # awaited. A package with no version on NuGet.org (never released, or not packable) has no
+      # baseline to restore and is skipped.
+      - name: Wait for the baseline packages on NuGet.org
         env:
           TARGET: ${{ steps.target.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
           deadline=$((SECONDS + 900))
-          until curl -fsSL "https://api.nuget.org/v3-flatcontainer/wopihost.core/index.json" \
-              | grep -q "\"$TARGET\""; do
-            if (( SECONDS >= deadline )); then
-              echo "::error::WopiHost.Core $TARGET is still not on NuGet.org after 15 minutes. Either the release did not publish or indexing is delayed; re-run this workflow once the package is listed."
-              exit 1
+          for csproj in src/*/*.csproj; do
+            pkg="$(basename "$csproj" .csproj)"
+            id="${pkg,,}"
+            status="$(curl -sS -o /dev/null -w '%{http_code}' "https://api.nuget.org/v3-flatcontainer/$id/index.json")"
+            if [[ "$status" == "404" ]]; then
+              echo "$pkg has never been published — skipping."
+              continue
             fi
-            echo "WopiHost.Core $TARGET not indexed yet — waiting."
-            sleep 30
+            until curl -fsSL "https://api.nuget.org/v3-flatcontainer/$id/index.json" \
+                | grep -q "\"$TARGET\""; do
+              if (( SECONDS >= deadline )); then
+                echo "::error::$pkg $TARGET is still not on NuGet.org after 15 minutes. Either the release did not publish or indexing is delayed; re-run this workflow once the package is listed."
+                exit 1
+              fi
+              echo "$pkg $TARGET not indexed yet — waiting."
+              sleep 30
+            done
+            echo "$pkg $TARGET is available."
           done
-          echo "WopiHost.Core $TARGET is available."
 
       - name: Update Directory.Build.props
         id: update
