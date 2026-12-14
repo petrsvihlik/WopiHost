@@ -54,6 +54,12 @@ public sealed partial class CellBridgeProcessor : ICobaltProcessor, IDisposable
     private readonly ConcurrentDictionary<Guid, uint> _writtenVersions = new();
     private int _disposed;
 
+    /// <summary>
+    /// Creates a processor with its own in-memory cellbridge state.
+    /// </summary>
+    /// <param name="loggerFactory">Creates the processor's and cellbridge's loggers.</param>
+    /// <param name="options">The <c>Wopi:CellBridge</c> settings.</param>
+    /// <param name="httpContextAccessor">Supplies the request origin for SOAP <c>WebUrl</c> values when <see cref="CellBridgeProcessorOptions.WebOrigin"/> is empty.</param>
     public CellBridgeProcessor(ILoggerFactory loggerFactory, IOptions<CellBridgeProcessorOptions> options, IHttpContextAccessor? httpContextAccessor = null)
     {
         ArgumentNullException.ThrowIfNull(loggerFactory);
@@ -274,6 +280,7 @@ public sealed partial class CellBridgeProcessor : ICobaltProcessor, IDisposable
         };
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;

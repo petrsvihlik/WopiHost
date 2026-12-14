@@ -103,6 +103,14 @@ What a real unification needed from cellbridge, in priority order, and how the a
 
 What the exercise said about WopiHost's own contracts: `ICobaltProcessor` is the right seam (no `WopiHost.Core` change was needed) but drops the request Content-Type, which an MTOM body would need; `IWopiWritableFile.OpenWriteAsync` has no version precondition, so a host cannot ask for "write only if still at version N" the way cellbridge's publish does; and `IWopiPermissionProvider` is async and principal-based where cellbridge needs a synchronous answer inside a transaction, so an adapter has to resolve permissions up front and hand the result in.
 
+## Versioning
+
+`WopiHost.CellBridge` is published to NuGet.org as a prerelease on its own version line, starting at `0.1.0-beta.1`, rather than on the version of the other WopiHost packages. It stays a prerelease while it is experimental and while it depends on cellbridge's prerelease packages. Each WopiHost release publishes the version set by `<Version>` in `WopiHost.CellBridge.csproj` (NuGet skips it when that version is already published), so shipping a change to the adapter means bumping that value. It depends on the `WopiHost.Abstractions` of the release it ships with.
+
+```sh
+dotnet add package WopiHost.CellBridge --prerelease
+```
+
 ## Distribution
 
 cellbridge publishes its libraries to NuGet.org as `0.1.0-beta.*` prereleases, all on one version: the core (`CellBridge`, `CellBridge.FssHttpB`), the hosting layer (`CellBridge.AspNetCore`), storage providers (`CellBridge.Storage.InMemory`, `.FileSystem`, `.PostgreSql`, `.SqlServer`), a client (`CellBridge.Client`) and optional add-ons (lists, browser editors, MCP tools, a CLI). That is the channel WopiHost's own packages use, so `Directory.Packages.props` and Dependabot track them. `CellBridge.FssHttp`, `CellBridge.Storage`, `CellBridge.Storage.Abstractions` and `CellBridge.Storage.Conformance` stopped at `0.1.0-beta.4`; their types moved into `CellBridge`. A container image would suit cellbridge's *standalone* server, but WopiHost needs the engine in-process behind `ICobaltProcessor`, so NuGet is the channel that matters here. Only cellbridge's demo host and tools stay source-only; the AppHost lane pins a commit for those.

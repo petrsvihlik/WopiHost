@@ -113,6 +113,12 @@ jobs:
               echo "$pkg is not packable — skipping."
               continue
             fi
+            # A package that opts out of validation has no baseline at the release version: it is
+            # either unreleased or on its own version line (WopiHost.CellBridge's prereleases).
+            if grep -q '<EnablePackageValidation>false</EnablePackageValidation>' "$csproj"; then
+              echo "$pkg opts out of package validation — skipping."
+              continue
+            fi
             # Only a definite 404 means "never published"; a transient network error reads as 000
             # and falls through to the bounded wait below instead of failing the job.
             status="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "https://api.nuget.org/v3-flatcontainer/$id/index.json" || true)"
