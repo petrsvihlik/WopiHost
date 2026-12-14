@@ -218,7 +218,7 @@ jobs:
       # GITHUB_TOKEN must not author this PR. GitHub raises no pull_request_target for events
       # it triggers, so Build, API Compatibility and the WOPI validator never ran on a baseline
       # bump: 9.0.0 through 9.3.0 all merged carrying only the pull_request-triggered checks.
-      # dependabot-rebase-queue.yml documents the same rule for pushes.
+      # The central rebase queue (petrsvihlik/maintenance) documents the same rule for pushes.
       #
       # An app installation token is preferred — it belongs to the repository rather than to a
       # person and has no expiry to renew. Provisioning is two settings: the app's numeric id in
@@ -262,7 +262,7 @@ jobs:
         # spawning duplicates.
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
-          # Falls through the same way dependabot-auto-merge.yml and dependabot-rebase-queue.yml
+          # Falls through the same way the central Dependabot workflows
           # do. A skipped app-token step leaves its output empty, so the chain degrades without
           # a condition of its own.
           token: ${{ steps.app-token.outputs.token || secrets.DEPENDABOT_AUTOMATION_PAT || secrets.GITHUB_TOKEN }}
