@@ -7,7 +7,7 @@
 [![CodeFactor](https://www.codefactor.io/repository/github/petrsvihlik/wopihost/badge/master)](https://www.codefactor.io/repository/github/petrsvihlik/wopihost/overview/master)
 [![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fpetrsvihlik%2FWopiHost.svg?type=small)](https://app.fossa.com/projects/git%2Bgithub.com%2Fpetrsvihlik%2FWopiHost?ref=badge_small)
 [![.NET Core](https://img.shields.io/badge/net-11-692079.svg)](https://dotnet.microsoft.com/download/dotnet/11.0)
-[![NuGet downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpetrsvihlik%2FWopiHost%2Fbadges%2Fnuget-downloads.json)](https://www.nuget.org/profiles/petrsvihlik)
+[![NuGet downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpetrsvihlik%2FWopiHost%2Fbadges%2Fnuget-downloads.json)](https://www.nuget.org/profiles/rocky.intel)
 
 [![WopiHost community survey — tell us what you built, takes 3 minutes](img/survey-banner.svg)](https://wonderful-mushroom-04108d310.7.azurestaticapps.net/s/a2549c)
 
