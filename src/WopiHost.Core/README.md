@@ -295,7 +295,7 @@ If the customization needs scoped services that don't fit the hook's context sha
 
 ## Upload-size budget
 
-Reject oversize uploads in the endpoint before the body is read:
+Reject oversize uploads in the endpoint before the stored file is touched:
 
 ```csharp
 services.AddWopi(o =>
@@ -304,7 +304,7 @@ services.AddWopi(o =>
 });
 ```
 
-`PutFile` checks `Content-Length`; `PutRelativeFile` also honors the declared `X-WOPI-Size`. When the budget is exceeded the endpoint returns `413 Request Entity Too Large` (a valid response per the WOPI spec) without invoking the storage provider. The underlying server's request-size limits still apply on top.
+`PutFile` checks `Content-Length`; `PutRelativeFile` also honors the declared `X-WOPI-Size`. When the budget is exceeded the endpoint returns `413 Request Entity Too Large` (a valid response per the WOPI spec) without invoking the storage provider. A body without `Content-Length` (chunked transfer) is buffered while it is read (64 KB in memory, then a temp file) and rejected with the same 413 once it passes the limit, before the target file is opened for writing. The underlying server's request-size limits still apply on top.
 
 ## Empty `X-WOPI-Lock` placeholder
 
