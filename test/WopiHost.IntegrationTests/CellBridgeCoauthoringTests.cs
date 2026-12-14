@@ -185,7 +185,14 @@ public sealed class CellBridgeCoauthoringTests : IClassFixture<CellBridgeCoautho
         public void Dispose()
         {
             Backend.Dispose();
-            try { Directory.Delete(_root, recursive: true); } catch { /* best-effort cleanup */ }
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort cleanup of the temp root.
+            }
         }
     }
 }
