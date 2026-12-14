@@ -219,16 +219,12 @@ internal static class FileMutatingEndpoints
             return mismatch;
         }
 
-        var staging = await StageUndeclaredBodyAsync(req.Http, req.Options.Value.MaxFileSize, req.CancellationToken).ConfigureAwait(false);
-        if (staging.TooLarge) return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
-        try
-        {
-            return await WriteAndAck(req.Http, req.Extensions, file, staging.Body, req.Editors, req.CancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (staging.Body is not null) await staging.Body.DisposeAsync().ConfigureAwait(false);
-        }
+        return await WithBoundedBodyAsync<Results<NotFound, Ok, WopiLockMismatchResult, StatusCodeHttpResult>>(
+            req.Http,
+            req.Options.Value.MaxFileSize,
+            async body => await WriteAndAck(req.Http, req.Extensions, file, body, req.Editors, req.CancellationToken).ConfigureAwait(false),
+            () => TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge),
+            req.CancellationToken).ConfigureAwait(false);
     }
 
     // Decides whether a PutFile may proceed, given the file's current lock state. Returns the 409
@@ -372,17 +368,13 @@ internal static class FileMutatingEndpoints
             return mutex;
         }
 
-        // Staged before negotiation so an oversized body is rejected before the target file exists.
-        var staging = await StageUndeclaredBodyAsync(req.Http, req.Options.Value.MaxFileSize, req.CancellationToken).ConfigureAwait(false);
-        if (staging.TooLarge) return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
-        try
-        {
-            return await CreateRelativeFileAsync(req, file, staging.Body).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (staging.Body is not null) await staging.Body.DisposeAsync().ConfigureAwait(false);
-        }
+        // Bounded before negotiation so an oversized body is rejected before the target file exists.
+        return await WithBoundedBodyAsync<NewChildFileEndpointResult>(
+            req.Http,
+            req.Options.Value.MaxFileSize,
+            body => CreateRelativeFileAsync(req, file, body),
+            () => TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge),
+            req.CancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<NewChildFileEndpointResult> CreateRelativeFileAsync(PutRelativeFileRequest req, IWopiFile file, Stream? stagedBody)
@@ -662,38 +654,43 @@ internal static class FileMutatingEndpoints
     }
 
     // A body without Content-Length (chunked transfer) passes CheckMaxFileSize unchecked, so the
-    // limit is enforced while the body is read. The body is buffered in full before the target is
-    // opened for writing: failing mid-copy would leave the stored file truncated.
-    private static async Task<StagedBody> StageUndeclaredBodyAsync(HttpContext httpContext, long? max, CancellationToken cancellationToken)
+    // limit is enforced while the body is read. That body is buffered in full before `write` runs:
+    // failing mid-copy into the target's write stream would leave the stored file truncated.
+    // `write` receives null when the request body can be copied as is.
+    private static async Task<TResult> WithBoundedBodyAsync<TResult>(
+        HttpContext httpContext,
+        long? max,
+        Func<Stream?, Task<TResult>> write,
+        Func<TResult> tooLarge,
+        CancellationToken cancellationToken)
     {
-        if (max is null || httpContext.Request.ContentLength is not null) return default;
+        if (max is null || httpContext.Request.ContentLength is not null)
+        {
+            return await write(null).ConfigureAwait(false);
+        }
+
         var staged = new FileBufferingReadStream(
             new MaxFileSizeReadStream(httpContext.Request.Body, max.Value),
             StagingMemoryThreshold,
             bufferLimit: null,
             s_stagingDirectory);
-        try
+        await using (staged.ConfigureAwait(false))
         {
-            await staged.DrainAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await staged.DrainAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            {
+                return tooLarge();
+            }
             staged.Seek(0, SeekOrigin.Begin);
-            return new StagedBody(staged, TooLarge: false);
-        }
-        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
-        {
-            await staged.DisposeAsync().ConfigureAwait(false);
-            return new StagedBody(null, TooLarge: true);
-        }
-        catch
-        {
-            await staged.DisposeAsync().ConfigureAwait(false);
-            throw;
+            return await write(staged).ConfigureAwait(false);
         }
     }
 
     private const int StagingMemoryThreshold = 64 * 1024;
     private static readonly Func<string> s_stagingDirectory = Path.GetTempPath;
-
-    private readonly record struct StagedBody(Stream? Body, bool TooLarge);
 
     private static async Task WriteContentsAsync(HttpContext httpContext, IWopiWritableFile file, Stream? stagedBody, CancellationToken cancellationToken)
     {

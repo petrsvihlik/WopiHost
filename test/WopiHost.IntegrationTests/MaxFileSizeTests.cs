@@ -29,7 +29,10 @@ public sealed class MaxFileSizeTests : IDisposable
         _tempRoot = Path.Join(Path.GetTempPath(), $"wopi-size-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempRoot);
         _backend = new WopiBackendFactory(SigningSecret, storageRootPath: _tempRoot, configureServices: services =>
-            services.PostConfigure<WopiHostOptions>(o => o.MaxFileSize = MaxFileSize));
+        {
+            services.PostConfigure<WopiHostOptions>(o => o.MaxFileSize = MaxFileSize);
+            services.AddTransient<IStartupFilter, StripContentLengthStartupFilter>();
+        });
 
         using var scope = _backend.Services.CreateScope();
         _rootContainerId = scope.ServiceProvider.GetRequiredService<IWopiStorageProvider>().RootContainer.Identifier;
@@ -138,25 +141,38 @@ public sealed class MaxFileSizeTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
     }
 
-    private static HttpContent Body(byte[] bytes, bool chunked) =>
-        chunked ? new UnknownLengthContent(bytes) : new ByteArrayContent(bytes);
+    private static HttpContent Body(byte[] bytes, bool chunked)
+    {
+        var content = new ByteArrayContent(bytes);
+        if (chunked) content.Headers.Add(StripContentLengthStartupFilter.MarkerHeader, "1");
+        return content;
+    }
 
     public void Dispose()
     {
         _backend.Dispose();
-        try { Directory.Delete(_tempRoot, recursive: true); } catch { /* best-effort cleanup */ }
+        try { Directory.Delete(_tempRoot, recursive: true); } catch (IOException) { /* best-effort cleanup */ }
     }
 
-    /// <summary>Sends a body without a <c>Content-Length</c>, the way a chunked upload arrives.</summary>
-    private sealed class UnknownLengthContent(byte[] bytes) : HttpContent
+    /// <summary>
+    /// Drops <c>Content-Length</c> from requests carrying <see cref="MarkerHeader"/>, so they reach the
+    /// endpoints the way a chunked upload does. The in-memory test server always sends a length.
+    /// </summary>
+    private sealed class StripContentLengthStartupFilter : IStartupFilter
     {
-        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
-            stream.WriteAsync(bytes).AsTask();
+        public const string MarkerHeader = "X-Test-Chunked";
 
-        protected override bool TryComputeLength(out long length)
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
-            length = 0;
-            return false;
-        }
+            app.Use((context, nextMiddleware) =>
+            {
+                if (context.Request.Headers.ContainsKey(MarkerHeader))
+                {
+                    context.Request.ContentLength = null;
+                }
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
     }
 }
