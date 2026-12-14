@@ -1,6 +1,6 @@
 name: NuGet downloads badge
 
-# Sums totalDownloads across every WopiHost* package owned by petrsvihlik on NuGet.org and
+# Sums totalDownloads across every WopiHost* package owned by rocky.intel on NuGet.org and
 # publishes a shields.io endpoint JSON to the orphan `badges` branch, which the README badge reads.
 
 on:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      NUGET_OWNER: petrsvihlik
+      NUGET_OWNER: rocky.intel
       BADGE_BRANCH: badges
       BADGE_FILE: nuget-downloads.json
     steps:
