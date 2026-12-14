@@ -86,7 +86,16 @@ public static class ServiceCollectionExtensions
         // Suggested-target / relative-target name-negotiation for PutRelativeFile and
         // CreateChildFile — the spec defines the protocol identically for both, so it lives
         // in one place.
-        services.TryAddScoped<IWopiNewChildFileNegotiator, DefaultWopiNewChildFileNegotiator>();
+        // Endpoint parameters bind before endpoint filters run, so on a read-only host the
+        // negotiator must still resolve for RequiresWritableStorageEndpointFilter to answer 501.
+        services.TryAddScoped<IWopiNewChildFileNegotiator>(provider =>
+            provider.GetService<IWopiWritableStorageProvider>() is { } writable
+                ? new DefaultWopiNewChildFileNegotiator(
+                    provider.GetRequiredService<IWopiStorageProvider>(),
+                    writable,
+                    provider.GetRequiredService<IWopiPermissionProvider>(),
+                    provider.GetService<IWopiLockProvider>())
+                : new UnavailableNewChildFileNegotiator());
 
         services.AddOptions<WopiHostOptions>()
             .Configure(o =>
