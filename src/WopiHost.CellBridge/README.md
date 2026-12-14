@@ -52,6 +52,23 @@ builder.Services.AddCellBridgeProcessor(builder.Configuration);
 
 When `ICobaltProcessor` is registered, `WopiHost.Core` advertises `SupportsCobalt` / `SupportsCoauth` in `CheckFileInfo` and routes `X-WOPI-Override: COBALT` bodies to it.
 
+## Try cellbridge itself
+
+cellbridge's own demo (desktop Office editing against its document library) runs from the WopiHost AppHost with `AppHost:UseCellBridge=true`: a PostgreSQL container, schema init, a seeded `integration-writer` account (`AppHost:CellBridgeTestPassword`) and the library at `https://localhost:7292/library`. Windows desktop Office must trust the ASP.NET Core dev certificate; see [cellbridge's demo guide](https://github.com/PatrickMatthiesen/cellbridge/blob/main/docs/demo-library.md). This lane demonstrates cellbridge, not WopiHost + cellbridge: nothing Docker-distributable speaks Cobalt over WOPI.
+
+The demo's host and tools (`CellBridge.WebDemo`, `CellBridge.Storage.Setup`, `CellBridge.Admin`) are not packaged, so the lane starts them from a source checkout:
+
+```sh
+# next to the WopiHost checkout, so the two trees are siblings
+git clone https://github.com/PatrickMatthiesen/cellbridge ../cellbridge
+git -C ../cellbridge checkout 481ddcf76ee9450e4817c10241638b4c8cb342ad   # CELLBRIDGE_PINNED_REF
+dotnet run --project infra/WopiHost.AppHost -- --AppHost:UseCellBridge=true
+```
+
+The AppHost launches the three projects by path, and Aspire builds each one in place on first start, under cellbridge's own `nuget.config` and SDK settings; they are not part of `WOPI.slnx`, and the AppHost compiles the same with or without the checkout. `AppHost:CellBridgeRepoRoot` points at a checkout elsewhere (absolute, or relative to `infra/WopiHost.AppHost`); the AppHost fails at startup with the expected path when the lane is on and no checkout is found. The checkout must stay **outside** the WopiHost tree, otherwise it inherits WopiHost's central package management and fails to restore.
+
+The lane's project paths, settings and `seed-test-user` command follow cellbridge at `CELLBRIDGE_PINNED_REF` — the commit the NuGet packages are built from — so check that commit out rather than `main`, and move the pin together with the package versions. `.github/workflows/cellbridge-integration.yml` builds the three projects weekly at the pin.
+
 ## What is still unknown
 
 1. **The WOPI `COBALT` body framing.** `ICobaltProcessor` receives bytes without a Content-Type. cellbridge parses SOAP (what desktop Office posts to `cellstorage.svc`) and raw MS-FSSHTTPB cell requests; `Microsoft.CobaltCore` reads its own `RequestBatch` wire format, which carries lock/co-auth/editors subrequests *and* cell requests in one binary batch. `WopiCobaltFraming` sniffs for the two framings cellbridge understands and the processor throws `NotSupportedException` (logging the first bytes) for anything else. **The first milestone is capturing a real OOS `COBALT` request** — set the sample's logging to `Debug` and hit the endpoint from an OOS/OWA 2013 session — and teaching cellbridge (or this adapter) that framing. This was also the first step the [#321](https://github.com/petrsvihlik/WopiHost/issues/321) analysis called for.
@@ -96,7 +113,7 @@ dotnet add package WopiHost.CellBridge --prerelease
 
 ## Distribution
 
-cellbridge publishes its libraries to NuGet.org as `0.1.0-beta.*` prereleases, all on one version: the core (`CellBridge`, `CellBridge.FssHttpB`), the hosting layer (`CellBridge.AspNetCore`), storage providers (`CellBridge.Storage.InMemory`, `.FileSystem`, `.PostgreSql`, `.SqlServer`), a client (`CellBridge.Client`) and optional add-ons (lists, browser editors, MCP tools, a CLI). That is the channel WopiHost's own packages use, so `Directory.Packages.props` and Dependabot track them. `CellBridge.FssHttp`, `CellBridge.Storage`, `CellBridge.Storage.Abstractions` and `CellBridge.Storage.Conformance` stopped at `0.1.0-beta.4`; their types moved into `CellBridge`. A container image would suit cellbridge's *standalone* server, but WopiHost needs the engine in-process behind `ICobaltProcessor`, so NuGet is the channel that matters here. Only cellbridge's demo host and tools stay source-only.
+cellbridge publishes its libraries to NuGet.org as `0.1.0-beta.*` prereleases, all on one version: the core (`CellBridge`, `CellBridge.FssHttpB`), the hosting layer (`CellBridge.AspNetCore`), storage providers (`CellBridge.Storage.InMemory`, `.FileSystem`, `.PostgreSql`, `.SqlServer`), a client (`CellBridge.Client`) and optional add-ons (lists, browser editors, MCP tools, a CLI). That is the channel WopiHost's own packages use, so `Directory.Packages.props` and Dependabot track them. `CellBridge.FssHttp`, `CellBridge.Storage`, `CellBridge.Storage.Abstractions` and `CellBridge.Storage.Conformance` stopped at `0.1.0-beta.4`; their types moved into `CellBridge`. A container image would suit cellbridge's *standalone* server, but WopiHost needs the engine in-process behind `ICobaltProcessor`, so NuGet is the channel that matters here. Only cellbridge's demo host and tools stay source-only; the AppHost lane pins a commit for those.
 
 ## License
 
