@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using WopiHost.Abstractions;
@@ -217,7 +218,17 @@ internal static class FileMutatingEndpoints
         {
             return mismatch;
         }
-        return await WriteAndAck(req.Http, req.Extensions, file, req.Editors, req.CancellationToken).ConfigureAwait(false);
+
+        var staging = await StageUndeclaredBodyAsync(req.Http, req.Options.Value.MaxFileSize, req.CancellationToken).ConfigureAwait(false);
+        if (staging.TooLarge) return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        try
+        {
+            return await WriteAndAck(req.Http, req.Extensions, file, staging.Body, req.Editors, req.CancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (staging.Body is not null) await staging.Body.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     // Decides whether a PutFile may proceed, given the file's current lock state. Returns the 409
@@ -243,9 +254,9 @@ internal static class FileMutatingEndpoints
         return file.Length != 0 ? new WopiLockMismatchResult(existingLock: null) : null;
     }
 
-    private static async Task<Ok> WriteAndAck(HttpContext httpContext, IWopiHostExtensions extensions, IWopiWritableFile file, string? editors, CancellationToken cancellationToken)
+    private static async Task<Ok> WriteAndAck(HttpContext httpContext, IWopiHostExtensions extensions, IWopiWritableFile file, Stream? stagedBody, string? editors, CancellationToken cancellationToken)
     {
-        await httpContext.CopyToWriteStream(file, cancellationToken).ConfigureAwait(false);
+        await WriteContentsAsync(httpContext, file, stagedBody, cancellationToken).ConfigureAwait(false);
         if (file.Version is not null)
         {
             httpContext.Response.Headers[WopiHeaders.ItemVersion] = file.Version;
@@ -361,6 +372,21 @@ internal static class FileMutatingEndpoints
             return mutex;
         }
 
+        // Staged before negotiation so an oversized body is rejected before the target file exists.
+        var staging = await StageUndeclaredBodyAsync(req.Http, req.Options.Value.MaxFileSize, req.CancellationToken).ConfigureAwait(false);
+        if (staging.TooLarge) return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        try
+        {
+            return await CreateRelativeFileAsync(req, file, staging.Body).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (staging.Body is not null) await staging.Body.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<NewChildFileEndpointResult> CreateRelativeFileAsync(PutRelativeFileRequest req, IWopiFile file, Stream? stagedBody)
+    {
         var ancestors = await req.Storage.GetFileAncestors(req.Id, req.CancellationToken).ConfigureAwait(false);
         var parentContainer = ancestors.LastOrDefault()
             ?? throw new ArgumentException("Cannot find parent container", nameof(req));
@@ -377,7 +403,7 @@ internal static class FileMutatingEndpoints
             return negotiation.ToFailureResult(req.Http.Response);
         }
 
-        await req.Http.CopyToWriteStream(newFile, req.CancellationToken).ConfigureAwait(false);
+        await WriteContentsAsync(req.Http, newFile, stagedBody, req.CancellationToken).ConfigureAwait(false);
         await InvokePutRelativeFileCallbackAsync(req.Http, req.Extensions, file, newFile, req.FileConversion, req.DeclaredSize, req.CancellationToken).ConfigureAwait(false);
         var capabilities = MakeCapabilities(req.LockProvider, req.CobaltProcessor);
         var checkFileInfo = await req.CheckFileInfoBuilder.BuildAsync(newFile, req.Http.ToWopiRequestInfo(), capabilities, cancellationToken: req.CancellationToken).ConfigureAwait(false);
@@ -468,7 +494,7 @@ internal static class FileMutatingEndpoints
         // 404 (per spec) regardless of whether the host has Cobalt wired up. Missing processor
         // is a host-config issue and falls through to ArgumentNullException → 500 below.
         var file = await req.WritableStorage.GetWritableFile(req.Id, req.CancellationToken).ConfigureAwait(false);
-        if (file is null) return TypedResults.NotFound();
+        if (file is null || !file.Exists) return TypedResults.NotFound();
         ArgumentNullException.ThrowIfNull(req.CobaltProcessor);
 
         var bytes = await req.Http.Request.Body.ReadBytesAsync(req.CancellationToken).ConfigureAwait(false);
@@ -485,7 +511,7 @@ internal static class FileMutatingEndpoints
         [AsParameters] ProcessLockRequest req)
     {
         var file = await req.Storage.GetWopiFile(req.Id, req.CancellationToken).ConfigureAwait(false);
-        if (file is null) return TypedResults.NotFound();
+        if (file is null || !file.Exists) return TypedResults.NotFound();
         req.Http.Response.Headers[WopiHeaders.ItemVersion] = file.Version;
         return await ProcessLockCore(req).ConfigureAwait(false);
     }
@@ -633,6 +659,51 @@ internal static class FileMutatingEndpoints
         return await lockProvider.RefreshLockAsync(existingLock.FileId, newLock, ct).ConfigureAwait(false)
             ? TypedResults.Ok()
             : new WopiLockMismatchResult(reason: "Could not refresh lock");
+    }
+
+    // A body without Content-Length (chunked transfer) passes CheckMaxFileSize unchecked, so the
+    // limit is enforced while the body is read. The body is buffered in full before the target is
+    // opened for writing: failing mid-copy would leave the stored file truncated.
+    private static async Task<StagedBody> StageUndeclaredBodyAsync(HttpContext httpContext, long? max, CancellationToken cancellationToken)
+    {
+        if (max is null || httpContext.Request.ContentLength is not null) return default;
+        var staged = new FileBufferingReadStream(
+            new MaxFileSizeReadStream(httpContext.Request.Body, max.Value),
+            StagingMemoryThreshold,
+            bufferLimit: null,
+            s_stagingDirectory);
+        try
+        {
+            await staged.DrainAsync(cancellationToken).ConfigureAwait(false);
+            staged.Seek(0, SeekOrigin.Begin);
+            return new StagedBody(staged, TooLarge: false);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            await staged.DisposeAsync().ConfigureAwait(false);
+            return new StagedBody(null, TooLarge: true);
+        }
+        catch
+        {
+            await staged.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private const int StagingMemoryThreshold = 64 * 1024;
+    private static readonly Func<string> s_stagingDirectory = Path.GetTempPath;
+
+    private readonly record struct StagedBody(Stream? Body, bool TooLarge);
+
+    private static async Task WriteContentsAsync(HttpContext httpContext, IWopiWritableFile file, Stream? stagedBody, CancellationToken cancellationToken)
+    {
+        if (stagedBody is null)
+        {
+            await httpContext.CopyToWriteStream(file, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        using var stream = await file.OpenWriteAsync(cancellationToken).ConfigureAwait(false);
+        await stagedBody.CopyToAsync(stream, cancellationToken).ConfigureAwait(false);
     }
 
     private static StatusCodeHttpResult? CheckMaxFileSize(HttpContext httpContext, long? max, long? declaredSize = null)

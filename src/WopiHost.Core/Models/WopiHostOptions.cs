@@ -50,7 +50,9 @@ public class WopiHostOptions : IDiscoveryOptions
     /// Gets or sets an optional upper bound (in bytes) on the size of files accepted via <c>PutFile</c> and
     /// <c>PutRelativeFile</c>. When set, requests whose <c>Content-Length</c> or — for
     /// <c>PutRelativeFile</c> — declared <c>X-WOPI-Size</c> exceed this value short-circuit with
-    /// <see cref="StatusCodes.Status413PayloadTooLarge"/> before any body is read. Defaults to
+    /// <see cref="StatusCodes.Status413PayloadTooLarge"/> before any body is read. A body without
+    /// <c>Content-Length</c> (chunked transfer) is buffered while it is read and rejected with the
+    /// same status once it passes the limit, before the stored file is touched. Defaults to
     /// <see langword="null"/> (no WOPI-level limit; the host's underlying server still applies
     /// its own request-size limits).
     /// </summary>

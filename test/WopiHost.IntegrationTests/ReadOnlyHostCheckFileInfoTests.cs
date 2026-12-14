@@ -7,10 +7,11 @@ using Xunit;
 namespace WopiHost.IntegrationTests;
 
 /// <summary>
-/// Covers CheckFileInfo capability advertising on a host without writable storage: <c>SupportsUpdate</c>,
-/// <c>SupportsRename</c>, and <c>SupportsDeleteFile</c> must all be <see langword="false"/>, because PutFile /
-/// RenameFile / DeleteFile return 501 via <c>RequiresWritableStorageEndpointFilter</c>. A read-only host that
-/// advertises them would make a WOPI client render Rename/Delete affordances that always fail.
+/// Covers a host without writable storage. CheckFileInfo must not advertise <c>SupportsUpdate</c>,
+/// <c>SupportsRename</c>, or <c>SupportsDeleteFile</c>, because the mutating endpoints return 501 via
+/// <c>RequiresWritableStorageEndpointFilter</c>; a read-only host that advertises them would make a WOPI
+/// client render Rename/Delete affordances that always fail. The new-file endpoints must answer that same
+/// 501 rather than fail resolving their name negotiator.
 /// </summary>
 public sealed class ReadOnlyHostCheckFileInfoTests : IDisposable
 {
@@ -22,13 +23,7 @@ public sealed class ReadOnlyHostCheckFileInfoTests : IDisposable
     public ReadOnlyHostCheckFileInfoTests()
     {
         _backend = new WopiBackendFactory(SigningSecret, configureServices: services =>
-        {
-            services.RemoveAll<IWopiWritableStorageProvider>();
-            // DefaultWopiNewChildFileNegotiator has a hard constructor dependency on
-            // IWopiWritableStorageProvider, so its registration must go too — it is only
-            // reachable from endpoints that 501 on a read-only host anyway.
-            services.RemoveAll<IWopiNewChildFileNegotiator>();
-        });
+            services.RemoveAll<IWopiWritableStorageProvider>());
     }
 
     [Fact]
@@ -47,6 +42,46 @@ public sealed class ReadOnlyHostCheckFileInfoTests : IDisposable
         Assert.False(payload.GetProperty("SupportsUpdate").GetBoolean());
         Assert.False(payload.GetProperty("SupportsRename").GetBoolean());
         Assert.False(payload.GetProperty("SupportsDeleteFile").GetBoolean());
+    }
+
+    [Fact]
+    public async Task PutRelativeFile_WithoutWritableStorage_Returns_501()
+    {
+        using var scope = _backend.Services.CreateScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IWopiStorageProvider>();
+        var fileId = await FirstFileIdAsync(storage);
+        var token = await FixtureTokens.MintFileTokenAsync(_backend, s_user, fileId, WopiFilePermissions.UserCanWrite);
+        using var client = _backend.CreateClient();
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
+        {
+            Content = new ByteArrayContent("new-content"u8.ToArray()),
+        };
+        req.Headers.Add("X-WOPI-Override", "PUT_RELATIVE");
+        req.Headers.Add("X-WOPI-SuggestedTarget", ".txt");
+        var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotImplemented, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateChildFile_WithoutWritableStorage_Returns_501()
+    {
+        using var scope = _backend.Services.CreateScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IWopiStorageProvider>();
+        var containerId = storage.RootContainer.Identifier;
+        var token = await FixtureTokens.MintContainerTokenAsync(_backend, s_user, containerId);
+        using var client = _backend.CreateClient();
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/containers/{containerId}?access_token={Uri.EscapeDataString(token)}")
+        {
+            Content = new ByteArrayContent([]),
+        };
+        req.Headers.Add("X-WOPI-Override", "CREATE_CHILD_FILE");
+        req.Headers.Add("X-WOPI-SuggestedTarget", ".txt");
+        var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotImplemented, resp.StatusCode);
     }
 
     private static async Task<string> FirstFileIdAsync(IWopiStorageProvider storage)
