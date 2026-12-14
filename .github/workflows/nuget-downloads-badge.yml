@@ -33,10 +33,10 @@ jobs:
           search=$(curl -fsS --retry 3 https://api.nuget.org/v3/index.json \
             | jq -r '[.resources[] | select(."@type" == "SearchQueryService")][0]."@id"')
           curl -fsS --retry 3 --get "$search" \
-            --data-urlencode "q=owner:${NUGET_OWNER}" \
-            -d take=1000 -d prerelease=true -d semVerLevel=2.0.0 > search.json
+            --data-urlencode "q=WopiHost" \
+            -d take=100 -d prerelease=true -d semVerLevel=2.0.0 > search.json
 
-          # The owner filter is a search hint, not an exact match, so ownership and the id prefix are re-checked here.
+          # Search is fuzzy, so the id prefix and ownership are checked explicitly.
           jq --arg owner "$NUGET_OWNER" '[.data[]
               | select(.id | ascii_downcase | startswith("wopihost"))
               | select([.owners] | flatten | map(ascii_downcase) | index($owner | ascii_downcase))
@@ -45,6 +45,7 @@ jobs:
           total=$(jq '[.[].totalDownloads] | add // 0' packages.json)
           if [ "$total" -le 0 ]; then
             echo "::error::No WopiHost packages found for owner ${NUGET_OWNER}"
+            jq -c '{totalHits, data: [.data[:10][] | {id, owners, totalDownloads}]}' search.json
             exit 1
           fi
 
