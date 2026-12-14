@@ -203,6 +203,40 @@ public sealed class FileMutatingEndpointTests(MutatingEndpointsFixture fixture)
         Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
     }
 
+    [Fact]
+    public async Task ProcessCobalt_StaleBinding_FileRemovedOutOfBand_Returns_404()
+    {
+        var (fileId, diskPath) = await _fixture.CreateTempFileWithPathAsync("doomed"u8.ToArray());
+        var token = await _fixture.MintFileTokenAsync(fileId);
+        File.Delete(diskPath);
+        using var client = _fixture.WopiBackend.CreateClient();
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/wopi/files/{fileId}?access_token={Uri.EscapeDataString(token)}")
+        {
+            Content = new ByteArrayContent([]),
+        };
+        req.Headers.Add("X-WOPI-Override", "COBALT");
+        var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("LOCK")]
+    [InlineData("GET_LOCK")]
+    public async Task ProcessLock_StaleBinding_FileRemovedOutOfBand_Returns_404(string op)
+    {
+        var (fileId, diskPath) = await _fixture.CreateTempFileWithPathAsync("doomed"u8.ToArray());
+        var token = await _fixture.MintFileTokenAsync(fileId);
+        File.Delete(diskPath);
+        using var client = _fixture.WopiBackend.CreateClient();
+
+        using var req = LockOp(fileId, token, op, newLock: op == "LOCK" ? "stale-lock-id" : null);
+        var resp = await client.SendAsync(req, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+    }
+
     // ---- PutFile ---------------------------------------------------------
 
     [Fact]
