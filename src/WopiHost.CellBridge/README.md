@@ -21,36 +21,77 @@ Office Online Server ──X-WOPI-Override: COBALT──▶ WopiHost.Core (POST 
 * State lives in cellbridge's **in-memory** stores (`InMemoryDocumentRepository` / `InMemoryContentStore`), the same single-process posture as `WopiHost.Cobalt`'s `LocalHostBlobStore`. cellbridge also ships durable stores (`CellBridge.Storage.PostgreSql`, `.SqlServer`, `.FileSystem`); swapping one in is a constructor change.
 * Authorization stays with WOPI. Documents are bound to `WopiCellBridgeAuthorizationPolicy` (an `ICellBridgeAuthorizationPolicy` that defers to the access token rather than stored grants), and each request's `CellBridgeActor.AccessLimit` scopes it to the one file the WOPI route resolved. The `COBALT` endpoint already requires the token's update permission, so that ceiling is read/write.
 
-## Enable it
+## Getting started
 
-The adapter consumes cellbridge's prerelease NuGet packages — `CellBridge` (the protocol core: SOAP, document execution, storage contracts) and `CellBridge.Storage.InMemory`; versions in `Directory.Packages.props`, bump both together — and builds with the rest of the solution, with no checkout and no private feed. cellbridge's HTTP endpoints, sign-in and DI registration (`CellBridge.AspNetCore`) are not referenced: WopiHost owns the route and the access token. The tests additionally drive the adapter with cellbridge's own client (`CellBridge.Client`).
+### Who it is for
+
+The `COBALT` override is only sent by **Office Online Server** and **Microsoft 365 for the web**, which use it for Word and PowerPoint incremental saves and co-authoring. Collabora Online and ONLYOFFICE never send it, so with those clients this package changes nothing. Without any MS-FSSHTTP backend, OOS still opens and saves documents through plain WOPI (`GetFile` / `PutFile`); the backend adds the co-authoring path.
+
+It is opt-in: `WopiHost.Core` and `WopiHost.Abstractions` do not reference it, and a host that does not install it never gets cellbridge's packages.
+
+### 1. Install
 
 ```sh
-dotnet build WOPI.slnx
-dotnet test --project test/WopiHost.CellBridge.Tests/WopiHost.CellBridge.Tests.csproj
+dotnet add package WopiHost.CellBridge --prerelease
 ```
 
-Then in the sample host:
+The package is a prerelease on its own version line (see [Versioning](#versioning)) and brings `CellBridge` and `CellBridge.Storage.InMemory` with it.
+
+### 2. Register
+
+```csharp
+using WopiHost.CellBridge;
+
+builder.Services.AddWopi();
+builder.Services.AddFileSystemStorageProvider(builder.Configuration); // any writable storage provider
+builder.Services.AddMemoryLockProvider();
+builder.Services.AddCellBridgeProcessor(builder.Configuration);       // the MS-FSSHTTP backend
+```
+
+`AddCellBridgeProcessor` registers an `ICobaltProcessor`. From then on `CheckFileInfo` reports `SupportsCobalt: true` and `POST /wopi/files/{id}` with `X-WOPI-Override: COBALT` is served by cellbridge. It needs an `IWopiWritableStorageProvider`, because accepted saves are written back to the file. Register exactly one MS-FSSHTTP backend: calling it when `WopiHost.Cobalt` (or another `ICobaltProcessor`) is registered throws.
+
+### 3. Configure
+
+Both settings are optional and bind from `Wopi:CellBridge`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Wopi:CellBridge:SerializationProfile` | `SharePoint13_11` | Framing of responses to a raw MS-FSSHTTPB body. `Current` selects the version 12 framing, in case a capture shows OOS expecting it. SOAP responses always use the SharePoint 2013 profile. |
+| `Wopi:CellBridge:WebOrigin` | _(empty)_ | Origin (`https://host[:port]`) reported as `WebUrl` in SOAP responses. Empty uses the request's own origin; set it when a proxy rewrites the scheme or host. |
 
 ```jsonc
 {
-  "Sample": { "CoauthoringProvider": "CellBridge" },   // None | CobaltCore | CellBridge
   "Wopi": {
     "CellBridge": {
-      "SerializationProfile": "SharePoint13_11",       // raw MS-FSSHTTPB responses; or "Current" (v12 framing)
-      "WebOrigin": ""                                  // SOAP WebUrl origin; empty = the request's own origin
+      "SerializationProfile": "SharePoint13_11",
+      "WebOrigin": ""
     }
   }
 }
 ```
 
-or in your own host:
+### 4. Try it in the sample
 
-```csharp
-builder.Services.AddCellBridgeProcessor(builder.Configuration);
+The sample backend (`sample/WopiHost`) picks its backend with `Sample:CoauthoringProvider` (`None`, `CobaltCore` or `CellBridge`; unset falls back to the legacy `Wopi:UseCobalt`):
+
+```sh
+dotnet run --project sample/WopiHost -- --Sample:CoauthoringProvider=CellBridge
 ```
 
-When `ICobaltProcessor` is registered, `WopiHost.Core` advertises `SupportsCobalt` / `SupportsCoauth` in `CheckFileInfo` and routes `X-WOPI-Override: COBALT` bodies to it.
+Point an Office Online Server farm at it (`Wopi:ClientUrl`) to exercise it for real. `CellBridgeCoauthoringTests` in `test/WopiHost.IntegrationTests` shows the full flow without OOS: it boots the sample with `CellBridge` selected and drives it over HTTP with cellbridge's own MS-FSSHTTP client (open, save, a second editor's stale save refused until it syncs), then reads the saved bytes back through `GetFile`.
+
+### What it does not do yet
+
+State is in memory per process (no multi-instance hosting), imported documents are not evicted, a `PutFile` after import is not picked up by open co-authoring sessions, and WOPI locks and co-authoring locks are separate. These and the open OOS questions below are tracked in [#842](https://github.com/petrsvihlik/WopiHost/issues/842).
+
+### Building from this repository
+
+The adapter builds with the rest of the solution from NuGet, with no checkout and no private feed. The tests additionally use cellbridge's own client (`CellBridge.Client`); bump `CellBridge`, `CellBridge.Storage.InMemory` and `CellBridge.Client` together in `Directory.Packages.props`.
+
+```sh
+dotnet build WOPI.slnx
+dotnet test --project test/WopiHost.CellBridge.Tests/WopiHost.CellBridge.Tests.csproj
+```
 
 ## What is still unknown
 
