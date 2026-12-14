@@ -669,8 +669,9 @@ internal static class FileMutatingEndpoints
             return await write(null).ConfigureAwait(false);
         }
 
+        using var bounded = new MaxFileSizeReadStream(httpContext.Request.Body, max.Value);
         var staged = new FileBufferingReadStream(
-            new MaxFileSizeReadStream(httpContext.Request.Body, max.Value),
+            bounded,
             StagingMemoryThreshold,
             bufferLimit: null,
             s_stagingDirectory);
