@@ -64,7 +64,11 @@ rules). In short:
 
 - **Highlights** — a 2–3 paragraph lede naming the release's theme (the one architectural headline
   + the secondary themes), plus an upfront ⚠️ requirements/breaking call-out.
-- **✨ New** — user-visible features and new packages/capabilities.
+- **✨ New** — user-visible features and new packages/capabilities. `WopiHost.CellBridge` is on its
+  own prerelease version line (`<Version>` in its `.csproj`, not the release tag): the release
+  publishes whatever version that file holds, and NuGet skips it if it is already published. If the
+  range changed the adapter, check the version was bumped and name it in the notes (e.g.
+  "`WopiHost.CellBridge` 0.1.0-beta.2").
 - **🐛 Fixes** — bug fixes and spec-correctness.
 - **🧹 Refactors & internals** — internal cleanups worth noting (cross-link anything that's also a
   breaking change).

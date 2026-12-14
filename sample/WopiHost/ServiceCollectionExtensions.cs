@@ -2,6 +2,7 @@ using System.Runtime.Loader;
 using WopiHost.Abstractions;
 using WopiHost.AzureLockProvider;
 using WopiHost.AzureStorageProvider;
+using WopiHost.CellBridge;
 using WopiHost.FileSystemProvider;
 using WopiHost.MemoryLockProvider;
 using WopiHost.RedisLockProvider;
@@ -40,6 +41,25 @@ public static class ServiceCollectionExtensions
 
         /// <summary>The Redis lock provider.</summary>
         Redis,
+    }
+
+    /// <summary>
+    /// Specifies which MS-FSSHTTP (co-authoring) backend implements <see cref="ICobaltProcessor"/>.
+    /// </summary>
+    /// <remarks>
+    /// CobaltCore is an optional build (it needs the private <c>Microsoft.CobaltCore</c> feed);
+    /// CellBridge comes from NuGet (see <c>src/WopiHost.CellBridge/README.md</c>).
+    /// </remarks>
+    public enum SampleCoauthoringProvider
+    {
+        /// <summary>No co-authoring backend; the <c>COBALT</c> override is not served.</summary>
+        None,
+
+        /// <summary>The proprietary <c>Microsoft.CobaltCore</c> backend.</summary>
+        CobaltCore,
+
+        /// <summary>The open-source cellbridge backend.</summary>
+        CellBridge,
     }
 
     /// <summary>
@@ -85,6 +105,27 @@ public static class ServiceCollectionExtensions
                 return;
             default:
                 throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unknown sample lock provider.");
+        }
+    }
+
+    /// <inheritdoc cref="AddSampleStorageProvider"/>
+    public static void AddSampleCoauthoringProvider(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        SampleCoauthoringProvider provider)
+    {
+        switch (provider)
+        {
+            case SampleCoauthoringProvider.None:
+                return;
+            case SampleCoauthoringProvider.CobaltCore:
+                services.AddCobalt();
+                return;
+            case SampleCoauthoringProvider.CellBridge:
+                services.AddCellBridgeProcessor(configuration);
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unknown sample co-authoring provider.");
         }
     }
 

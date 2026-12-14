@@ -27,6 +27,7 @@ A modular **WOPI host** implementation for .NET that lets you plug your own data
 | [WopiHost.AzureLockProvider](src/WopiHost.AzureLockProvider/README.md) | Distributed lock store backed by Azure Blob leases (strongest cross-instance exclusion) | [![NuGet](https://img.shields.io/nuget/v/WopiHost.AzureLockProvider.svg)](https://www.nuget.org/packages/WopiHost.AzureLockProvider) | [![NuGet](https://img.shields.io/nuget/dt/WopiHost.AzureLockProvider.svg)](https://www.nuget.org/packages/WopiHost.AzureLockProvider) |
 | [WopiHost.RedisLockProvider](src/WopiHost.RedisLockProvider/README.md) | Best-effort distributed lock store backed by Redis (conditional CAS via `SET IFEQ`/`DELIFEQ`, requires Redis 8.4+) | [![NuGet](https://img.shields.io/nuget/v/WopiHost.RedisLockProvider.svg)](https://www.nuget.org/packages/WopiHost.RedisLockProvider) | [![NuGet](https://img.shields.io/nuget/dt/WopiHost.RedisLockProvider.svg)](https://www.nuget.org/packages/WopiHost.RedisLockProvider) |
 | [WopiHost.Cobalt](src/WopiHost.Cobalt/README.md) | Optional MS-FSSHTTP support (off by default; needs the private `Microsoft.CobaltCore` feed — see [Cobalt](https://github.com/petrsvihlik/WopiHost/wiki/Cobalt)) | _not published_ | — |
+| [WopiHost.CellBridge](src/WopiHost.CellBridge/README.md) | Experimental open-source MS-FSSHTTP backend built on [cellbridge](https://github.com/PatrickMatthiesen/cellbridge) (MIT) — the same `ICobaltProcessor` seam as `WopiHost.Cobalt`, no proprietary DLL; consumes cellbridge's prerelease NuGet packages; a prerelease on its own version line | [![NuGet](https://img.shields.io/nuget/vpre/WopiHost.CellBridge.svg)](https://www.nuget.org/packages/WopiHost.CellBridge) | [![NuGet](https://img.shields.io/nuget/dt/WopiHost.CellBridge.svg)](https://www.nuget.org/packages/WopiHost.CellBridge) |
 
 ## Why use it?
 
@@ -36,7 +37,7 @@ A modular **WOPI host** implementation for .NET that lets you plug your own data
 - **WOPI discovery built in** — dynamic capability detection from the WOPI client with template resolution and caching.
 - **Enterprise-ready security** — WOPI proof validation, origin checking, JWT access tokens, [pluggable permission/ACL providers](https://github.com/petrsvihlik/WopiHost/wiki/Extending-WopiHost#authentication--authorization).
 - **.NET Aspire integration** — service orchestration, OpenTelemetry, container support out of the box.
-- **Optional [Cobalt (MS-FSSHTTP)](https://github.com/petrsvihlik/WopiHost/wiki/Cobalt)** — for OOS clients that prefer the more efficient co-authoring protocol.
+- **Optional [Cobalt (MS-FSSHTTP)](https://github.com/petrsvihlik/WopiHost/wiki/Cobalt)** — for OOS clients that prefer the more efficient co-authoring protocol. Pluggable backend: the proprietary `Microsoft.CobaltCore` or the experimental open-source [cellbridge](src/WopiHost.CellBridge/README.md).
 
 ## Quick start
 
@@ -96,6 +97,10 @@ Everything beyond the basics lives in the **[wiki](https://github.com/petrsvihli
 | **Microsoft 365 for the Web** | Production | Requires [CSPP onboarding](https://learn.microsoft.com/microsoft-365/cloud-storage-partner-program/online/apply-for-cspp-program) plus implementing the M365-specific feature surface. The provided sample passes the [WOPI-Validator](https://learn.microsoft.com/microsoft-365/cloud-storage-partner-program/online/build-test-ship/validator). |
 | **Collabora Online (CODE)** | Development / CI only | Free and redistributable, runs as a Docker container. Useful for end-to-end testing without a Microsoft license; not a substitute for OOS or M365. See the [wiki](https://github.com/petrsvihlik/WopiHost/wiki/Collabora-Online) for the AppHost wiring. |
 | **ONLYOFFICE Docs** | Development / CI only | Free Community edition, runs as a Docker container. A second independent WOPI client for end-to-end testing alongside Collabora; not a substitute for OOS or M365. |
+
+## Thanks
+
+- [Patrick Matthiesen](https://github.com/PatrickMatthiesen) wrote [cellbridge](https://github.com/PatrickMatthiesen/cellbridge), the open-source MS-FSSHTTP engine behind `WopiHost.CellBridge`. He offered it to this project, shaped its host APIs around WopiHost's needs and published it on NuGet, which makes an open-source alternative to the proprietary `Microsoft.CobaltCore` possible.
 
 ## License
 

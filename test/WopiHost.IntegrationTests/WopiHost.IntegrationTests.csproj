@@ -27,6 +27,8 @@
 	<ItemGroup>
 		<PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
 		<PackageReference Include="Testcontainers" />
+		<!-- cellbridge's own MS-FSSHTTP client, playing the WOPI client in CellBridgeCoauthoringTests. -->
+		<PackageReference Include="CellBridge.Client" />
 	</ItemGroup>
 
 </Project>

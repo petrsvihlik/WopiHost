@@ -26,11 +26,14 @@ namespace WopiHost.IntegrationTests.Fixtures;
 /// the proof-validation pipeline end-to-end with real signatures (see <see cref="ProofKeys"/>).
 /// When <see langword="false"/>, the proof validator is replaced by <see cref="AlwaysValidProofValidator"/>.
 /// </param>
+/// <param name="settings">Configuration entries layered over the defaults, for example
+/// <c>Sample:CoauthoringProvider</c> to boot the sample with an MS-FSSHTTP backend.</param>
 public sealed class WopiBackendFactory(
     string wopiSigningSecret,
     string? storageRootPath = null,
     Action<IServiceCollection>? configureServices = null,
-    bool useRealProofValidator = false) : WebApplicationFactory<global::WopiHost.Program>
+    bool useRealProofValidator = false,
+    IReadOnlyDictionary<string, string?>? settings = null) : WebApplicationFactory<global::WopiHost.Program>
 {
     private FakeDiscovererWithProofKeys? _proofKeyDiscoverer;
 
@@ -61,6 +64,13 @@ public sealed class WopiBackendFactory(
                 [$"{WopiSecurityOptions.SectionName}:{nameof(WopiSecurityOptions.SigningKey)}"] = Convert.ToBase64String(OidcSampleTestConfig.SigningKeyBytes(wopiSigningSecret)),
             });
         });
+
+        // UseSetting rather than ConfigureAppConfiguration: the sample reads these while composing
+        // services, before the factory's configuration callbacks are applied.
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+        {
+            builder.UseSetting(key, value);
+        }
 
         builder.ConfigureServices(services =>
         {

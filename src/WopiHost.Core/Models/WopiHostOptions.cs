@@ -22,8 +22,14 @@ public class WopiHostOptions : IDiscoveryOptions
     public const string SectionName = "Wopi";
 
     /// <summary>
-    /// Gets or sets a value indicating whether MS-FSSHTTP (Cobalt) support is enabled.
+    /// Gets or sets a value a host can read to decide whether to register an MS-FSSHTTP (Cobalt) backend.
     /// </summary>
+    /// <remarks>
+    /// <c>WopiHost.Core</c> does not act on this flag. The <c>COBALT</c> override and the
+    /// <c>SupportsCobalt</c> / <c>SupportsCoauth</c> capabilities follow whether an
+    /// <see cref="ICobaltProcessor"/> is registered, by <c>WopiHost.Cobalt</c>
+    /// or <c>WopiHost.CellBridge</c>.
+    /// </remarks>
     public bool UseCobalt { get; set; }
 
     /// <summary>

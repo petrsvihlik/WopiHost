@@ -10,6 +10,7 @@ End-to-end tests that exercise [`WopiHost.Web.Oidc`](../../sample/WopiHost.Web.O
 | `WopiAccessTokenMinterTests` | WOPI access-token format, claims, signing-key round-trip | No |
 | `OidcStartupTests` | Anonymous request redirects to the configured authority; discovery document is reachable; health endpoint is anonymous | **Yes** |
 | `WopiTokenRoundTripTests` | Authenticated user → minted token contains OIDC identity → backend `CheckFileInfo` reflects that identity | No (uses `TestAuthHandler`) |
+| `CellBridgeCoauthoringTests` | Backend booted with `Sample:CoauthoringProvider=CellBridge`: `CheckFileInfo` advertises `SupportsCobalt`; cellbridge's MS-FSSHTTP client opens and saves over `X-WOPI-Override: COBALT`, a second editor's stale save is refused until it syncs, and `GetFile` returns the saved bytes | No |
 
 ## What's not covered (and why)
 

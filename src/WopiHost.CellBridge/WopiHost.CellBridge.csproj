@@ -1,0 +1,63 @@
+<!-- Version and PackageVersion are local so the release lane's repository-wide -p:Version /
+     -p:PackageVersion (and the 99.99.99 used by the API-compatibility packs) cannot override the
+     package's own prerelease line. -->
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="Version;PackageVersion">
+
+  <PropertyGroup>
+    <Description>Experimental MS-FSSHTTP (co-authoring) backend for WopiHost built on the open-source cellbridge engine: an ICobaltProcessor alternative to WopiHost.Cobalt that needs no proprietary Microsoft.CobaltCore. Not yet verified against Office Online Server.</Description>
+    <Authors>Petr Svihlik</Authors>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>WopiHost.CellBridge</AssemblyName>
+    <PackageId>WopiHost.CellBridge</PackageId>
+    <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
+    <PackageIcon>logo.png</PackageIcon>
+    <PackageTags>WOPI;MS-WOPI;MS-FSSHTTP;MS-FSSHTTPB;cellbridge;Office Online Server;Web Application Open Platform Interface</PackageTags>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/petrsvihlik/WopiHost.git</RepositoryUrl>
+    <GenerateAssemblyConfigurationAttribute>false</GenerateAssemblyConfigurationAttribute>
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+    <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
+  </PropertyGroup>
+
+  <!-- Versioned apart from the other WopiHost packages: a prerelease line that ships with each
+       WopiHost release (nuget push skips a version already published), so a new beta needs a bump
+       here. It must stay a prerelease while it depends on cellbridge's prerelease packages
+       (NU5104). No stable release exists to validate against. -->
+  <PropertyGroup>
+    <Version>0.1.0-beta.1</Version>
+    <PackageVersion>$(Version)</PackageVersion>
+    <EnablePackageValidation>false</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\LICENSE.txt" Pack="true" PackagePath="" />
+    <None Include="..\..\img\logo.png" Pack="true" PackagePath="" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The shared framework supplies IHttpContextAccessor and the Microsoft.Extensions.*
+         (options, DI, logging, configuration binding) assemblies used here. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WopiHost.Abstractions\WopiHost.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The protocol core only: cellbridge's HTTP endpoints, sign-in and DI registration live in
+         CellBridge.AspNetCore, which a host that serves MS-FSSHTTP over its own WOPI route does not need. -->
+    <PackageReference Include="CellBridge" />
+    <PackageReference Include="CellBridge.Storage.InMemory" />
+  </ItemGroup>
+
+</Project>
