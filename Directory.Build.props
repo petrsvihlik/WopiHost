@@ -95,7 +95,7 @@
 	     Compatibility PR check skip the baseline comparison, and bump-baseline.yml fills the
 	     value in after that release ships, which turns the comparison back on. -->
 	<PropertyGroup>
-		<PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+		<PackageValidationBaselineVersion>10.0.0</PackageValidationBaselineVersion>
 	</PropertyGroup>
 	
 	<ItemGroup Condition="!$(MSBuildProjectName.EndsWith('Tests'))">
