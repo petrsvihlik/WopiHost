@@ -94,7 +94,7 @@ jobs:
       - name: Check for documentation drift
         # Advisory: a drift-check hiccup never fails the PR's checks.
         continue-on-error: true
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: '--allowed-tools "Bash,Read,Grep,Glob"'
@@ -210,7 +210,7 @@ jobs:
           { echo "path=$dest"; echo "start=$(git -C "$dest" rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
 
       - name: Check for documentation drift
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-
