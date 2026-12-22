@@ -65,10 +65,10 @@
          GHSA-jhxf-6qff-p2jg (CVE-2026-128145) flags as a high-severity denial of service;
          10.0.16 is the first patched 10.x release. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-    <!-- Aspire.Hosting 13.6.5 pulls YamlDotNet 18.1.0, which CVE-2026-142212 flags as a
-         high-severity uncontrolled recursion; 18.1.1 is the first patched release. FOSSA's
-         policy gate reports it before NuGet audit does. -->
-    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
+    <!-- Aspire.Hosting 13.6.5 pulls YamlDotNet 18.1.0, which CVE-2026-142212 (uncontrolled
+         recursion) and GHSA-r5w3-c3gf-w53h both flag as high severity; 18.1.2 is the first
+         release that patches both. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <!--
