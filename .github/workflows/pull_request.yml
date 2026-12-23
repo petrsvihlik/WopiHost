@@ -276,7 +276,7 @@ jobs:
         fi
     - name: Post sticky PR comment
       if: always()
-      uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v3
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v3
       with:
         header: apicompat-report
         path: apicompat-report.md
