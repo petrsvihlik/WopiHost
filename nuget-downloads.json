@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "label": "nuget downloads",
+  "message": "208.9k",
+  "color": "blue",
+  "namedLogo": "nuget",
+  "cacheSeconds": 3600
+}
