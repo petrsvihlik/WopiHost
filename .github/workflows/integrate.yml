@@ -54,30 +54,3 @@ jobs:
       with:
         fossa-api-key: ${{ secrets.FOSSA_API_KEY }}
         skip-test: false
-
-  filesystem-owner-cross-platform:
-    # The `build` job above only runs on Linux, so the Windows (ACL) and macOS (stat)
-    # branches of WopiFile.Owner — and the arch-dependent macOS `stat`/`stat$INODE64`
-    # symbol selection — would otherwise never be exercised. This job runs the
-    # dependency-free FileSystemProvider tests on the other OSes/architectures.
-    name: FS owner lookup (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # windows-latest: ACL owner path.
-        # macos-latest: Apple Silicon (arm64) -> plain `stat` symbol.
-        os: [windows-latest, macos-latest]
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-    - name: Setup .NET
-      uses: ./.github/actions/setup-dotnet-sdk
-    - name: Set Cobalt packages token
-      # Not needed by this test project (package-source mapping keeps the private feed
-      # scoped to Microsoft.CobaltCore), but set it so any incidental restore stays quiet.
-      shell: bash
-      run: echo "COBALT_PACKAGES_TOKEN=${{ secrets.COBALT_PACKAGES_TOKEN }}" >> $GITHUB_ENV
-    - name: Test (FileSystemProvider — exercises Owner lookup)
-      # --project requires the .csproj file path under the MTP-mode dotnet test.
-      run: dotnet test --project test/WopiHost.FileSystemProvider.Tests/WopiHost.FileSystemProvider.Tests.csproj

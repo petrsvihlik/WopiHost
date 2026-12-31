@@ -1,0 +1,65 @@
+name: FS Owner Lookup
+
+# `Build & Test` and `Pull Request` only run on Linux, so the Windows (ACL) and macOS (stat)
+# branches of WopiFile.Owner, and the arch-dependent macOS `stat`/`stat$INODE64` symbol selection,
+# would otherwise never be exercised. This workflow runs the dependency-free FileSystemProvider
+# tests on the other OSes, and only when something they depend on changes.
+#
+# Uses plain `pull_request`: no secrets are needed (nuget.config maps the private feed to
+# Microsoft.CobaltCore only), so fork PRs run without an approval gate.
+
+on:
+  pull_request:
+    branches: [ master ]
+    paths:  # keep in sync with the push list
+      - 'src/WopiHost.FileSystemProvider/**'
+      - 'src/WopiHost.Abstractions/**'
+      - 'test/WopiHost.FileSystemProvider.Tests/**'
+      - 'test/WopiHost.Abstractions.Testing/**'
+      - '**/Directory.Build.*'
+      - 'global.json'
+      - '.github/actions/setup-dotnet-sdk/**'
+      - '.github/workflows/fs-owner-lookup.yml'
+      - '!**/*.md'
+  push:
+    branches: [ master ]
+    paths:  # keep in sync with the pull_request list
+      - 'src/WopiHost.FileSystemProvider/**'
+      - 'src/WopiHost.Abstractions/**'
+      - 'test/WopiHost.FileSystemProvider.Tests/**'
+      - 'test/WopiHost.Abstractions.Testing/**'
+      - '**/Directory.Build.*'
+      - 'global.json'
+      - '.github/actions/setup-dotnet-sdk/**'
+      - '.github/workflows/fs-owner-lookup.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Supersede an in-flight run for the same PR; every master commit is wanted on its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: FS owner lookup (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # windows-latest: ACL owner path.
+        # macos-latest: Apple Silicon (arm64) -> plain `stat` symbol.
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Setup .NET
+        uses: ./.github/actions/setup-dotnet-sdk
+      - name: Test (FileSystemProvider — exercises Owner lookup)
+        # --project requires the .csproj file path under the MTP-mode dotnet test.
+        run: dotnet test --project test/WopiHost.FileSystemProvider.Tests/WopiHost.FileSystemProvider.Tests.csproj
