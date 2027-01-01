@@ -17,7 +17,7 @@ This runs after `dotnet pack` and **fails the release build** if the new package
 
 An **empty** `PackageValidationBaselineVersion` marks a new-baseline major: a release that deliberately breaks compatibility (the move to `net11.0` is one). Pack-time validation then skips the baseline comparison, and so does the PR-time report below. After that release ships, `bump-baseline.yml` fills the value in and comparisons resume against it. A major that starts a new baseline needs no `CompatibilitySuppressions.xml` entries.
 
-`PackageValidationBaselineVersion` is auto-bumped to the latest stable release by [`.github/workflows/release.yml`](.github/workflows/release.yml) — after a successful publish-to-NuGet, that workflow opens a PR updating the value.
+`PackageValidationBaselineVersion` is auto-bumped to the latest stable release by [`.github/workflows/bump-baseline.yml`](.github/workflows/bump-baseline.yml), which runs when a stable GitHub release is published and opens a PR updating the value once the packages are on NuGet.org.
 
 > Since .NET 6.0.100 the validator ships in the SDK; no `PackageReference` is required.
 
